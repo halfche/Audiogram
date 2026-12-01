@@ -44,6 +44,25 @@
         size="icon-sm"
         variant="ghost"
         color="muted"
+        class="relative overflow-hidden"
+        :class="{ 'text-primary': visualizerStore.isFullscreenOpen }"
+        :aria-label="$t('player.openGraphicFullscreen')"
+        :title="$t('player.openGraphicFullscreen')"
+        @click="visualizerStore.openFullscreen('graphic')"
+      >
+        <div class="size-5">
+          <AudioVisualizerCanvas
+            :mode="visualizerStore.mode"
+            variant="mini"
+            :accent-color="playerColor.hex === '#535353' ? '#8b5cf6' : playerColor.hex"
+          />
+        </div>
+      </Button>
+
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        color="muted"
         :class="{ 'text-primary': isQueueOpen }"
         :aria-label="$t('queue.title')"
         :title="$t('queue.title')"
@@ -154,6 +173,35 @@
             </MenuRadioGroup>
           </MenuSubContent>
         </MenuSub>
+        <MenuSub>
+          <MenuSubTrigger>
+            <IconSparkles class="size-5" />
+            <span>
+              {{ $t("player.graphicMode") }}
+            </span>
+          </MenuSubTrigger>
+
+          <MenuSubContent>
+            <MenuRadioGroup
+              :model-value="visualizerStore.mode"
+              @update:model-value="handleVisualizerModeChange"
+            >
+              <MenuRadioItem
+                v-for="item in VISUALIZER_MODES"
+                :key="item.id"
+                :value="item.id"
+              >
+                {{ $t(item.labelKey) }}
+              </MenuRadioItem>
+            </MenuRadioGroup>
+            <MenuSeparator />
+            <MenuItem @click="visualizerStore.openFullscreen('graphic')">
+              <IconMaximize class="size-4.5" />
+              {{ $t("player.fullscreen") }}
+            </MenuItem>
+          </MenuSubContent>
+        </MenuSub>
+
         <MenuItem @click="router.push(routeLocation.settingsAudio())">
           <IconEqualizer class="size-5" />
           {{ $t("player.equalizer") }}
@@ -199,8 +247,14 @@ import IconEqualizer from "~icons/tabler/adjustments-horizontal";
 import IconPIP from "~icons/tabler/picture-in-picture";
 import IconGauge from "~icons/tabler/gauge";
 import IconChevronRight from "~icons/tabler/chevron-right";
+import IconSparkles from "~icons/tabler/sparkles";
+import IconMaximize from "~icons/tabler/arrows-maximize";
 
 import VolumeButton from "./actions/VolumeButton.vue";
+import AudioVisualizerCanvas from "./visualizer/AudioVisualizerCanvas.vue";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
+import { useMobilePlayerColor } from "@/modules/player/composables/useMobilePlayerColor";
+import { isVisualizerModeId, VISUALIZER_MODES } from "@/modules/player/lib/visualizer-modes";
 import { useRouter } from "vue-router";
 import { routeLocation } from "@/app/router/route-locations";
 import type { Pinia } from "pinia";
@@ -223,8 +277,17 @@ const playbackRatePresets = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 const { t } = useI18n();
 const playerStore = usePlayerStore();
+const visualizerStore = useVisualizerStore();
+const { color: playerColor } = useMobilePlayerColor();
 const rightPanelStore = useRightPanelStore();
 const { presets, isActive: isSleepTimerActive, remainingText, statusText, setTimer, cancel: cancelSleepTimer } = useSleepTimer();
+
+const handleVisualizerModeChange = (value: unknown) => {
+  const str = String(value);
+  if (isVisualizerModeId(str)) {
+    visualizerStore.setMode(str);
+  }
+};
 
 const timeDisplayMode = ref<"total" | "remaining">("total");
 

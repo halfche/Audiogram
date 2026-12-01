@@ -2,6 +2,7 @@
   "actions": {
     "addFolder": "Add folder...",
     "importFiles": "Import files...",
+    "loadDemoTracks": "Load demo tracks...",
     "connectSource": "Connect a source...",
     "settings": "Settings"
   },

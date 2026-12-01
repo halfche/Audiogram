@@ -235,7 +235,7 @@ const sortRows = (rows: TrackEntity[], sort: TrackSortKey): TrackEntity[] => {
 };
 
 const slicePage = (rows: TrackEntity[], offset: number, limit: number | undefined): TrackEntity[] =>
-  rows.slice(offset, limit === undefined ? undefined : offset + limit);
+  limit === undefined ? rows.slice(offset) : rows.slice(offset, offset + limit);
 
 const pageOf = (collection: TrackCollection, offset: number, limit: number | undefined): TrackCollection => {
   const skipped = offset > 0 ? collection.offset(offset) : collection;

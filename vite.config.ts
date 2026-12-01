@@ -1,7 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference types="vitest/config" />
 import wasm from "vite-plugin-wasm";
-import topLevelAwait from "vite-plugin-top-level-await";
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,16 +14,26 @@ import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vitest/config";
 import { VitePWA } from "vite-plugin-pwa";
 import VueDevTools from "vite-plugin-vue-devtools";
-import type { PluginOption } from "vite";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const host = process.env.TAURI_DEV_HOST;
 const isAnalyze = process.env.VITE_ANALYZE === "true";
-const isDev = process.env.NODE_ENV !== "production";
+const isDev = process.env.NODE_ENV !== "production" && process.env.DISABLE_HMR !== "true";
 const pkg = JSON.parse(
   readFileSync(path.resolve(__dirname, "package.json"), "utf-8"),
 );
 const isTauri = process.env.TAURI_ENV_PLATFORM !== undefined;
+let hmrConfig: boolean | { protocol: string; host: string; port: number } | undefined;
+if (process.env.DISABLE_HMR === "true") {
+  hmrConfig = false;
+}
+else if (host) {
+  hmrConfig = {
+    protocol: "ws",
+    host,
+    port: 1421,
+  };
+}
 
 export default defineConfig({
   define: {
@@ -33,7 +42,6 @@ export default defineConfig({
   },
   plugins: [
     wasm(),
-    topLevelAwait(),
     vue(),
     isDev && VueDevTools(),
     tailwindcss(),
@@ -47,10 +55,28 @@ export default defineConfig({
 
       },
     }),
-    VitePWA(
+    process.env.ENABLE_PWA !== "true" && {
+      name: "virtual-pwa-stub",
+      resolveId(id: string) {
+        if (id === "virtual:pwa-register/vue") return "\0virtual:pwa-register/vue";
+        return null;
+      },
+      load(id: string) {
+        if (id === "\0virtual:pwa-register/vue") {
+          return `import { ref } from "vue";
+export function useRegisterSW() {
+  return {
+    needRefresh: ref(false),
+    offlineReady: ref(false),
+    updateServiceWorker: async () => {},
+  };
+}`;
+        }
+        return null;
+      },
+    },
+    (!isTauri && process.env.ENABLE_PWA === "true") && VitePWA(
       {
-        disable: isTauri,
-
         registerType: "prompt",
 
         injectRegister: null,
@@ -96,17 +122,17 @@ export default defineConfig({
         },
       },
     ),
-    isAnalyze && (visualizer({
+    isAnalyze && visualizer({
       filename: "dist/stats.html",
       open: true,
       gzipSize: true,
       brotliSize: true,
       template: "treemap",
-    }) as unknown as PluginOption),
+    }),
   ],
   worker: {
     format: "es",
-    plugins: () => [wasm(), topLevelAwait()],
+    plugins: () => [wasm()],
   },
 
   clearScreen: false,
@@ -118,23 +144,20 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
-    port: 1420,
-    strictPort: true,
+    port: 3000,
+    strictPort: false,
     host: "0.0.0.0",
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
-    watch: {
-      ignored: ["**/src-tauri/**"],
-    },
+    allowedHosts: true,
+    hmr: hmrConfig,
+    watch: process.env.DISABLE_HMR === "true"
+      ? null
+      : {
+          ignored: ["**/src-tauri/**"],
+        },
   },
 
   build: {
-    target: "es2020",
+    target: "es2022",
     // Android WebView before 111 has no oklch()/color-mix(): Lightning CSS
     // writes hex fallbacks down to Chromium 105, the supported floor
     // (older engines get the update prompt in MainActivity).
@@ -157,9 +180,85 @@ export default defineConfig({
   },
 
   resolve: {
+    dedupe: ["vue", "pinia", "vue-router", "vue-i18n"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
+  },
+
+  optimizeDeps: {
+    noDiscovery: process.env.DISABLE_HMR === "true",
+    holdUntilCrawlEnd: true,
+    entries: [
+      "index.html",
+      "src/main.ts",
+      "src/pages/**/*.vue",
+      "src/modules/**/*.vue",
+      "src/workers/**/*.ts",
+    ],
+    include: [
+      "vue",
+      "pinia",
+      "pinia-plugin-persistedstate",
+      "vue-router",
+      "vue-i18n",
+      "@vueuse/core",
+      "@vueuse/integrations/useQRCode",
+      "@tanstack/vue-query",
+      "@tanstack/vue-virtual",
+      "reka-ui",
+      "motion-v",
+      "motion-utils",
+      "dexie",
+      "lyra-audio",
+      "minisearch",
+      "music-metadata",
+      "neverthrow",
+      "ofetch",
+      "p-limit",
+      "clsx",
+      "tailwind-merge",
+      "class-variance-authority",
+      "cropperjs",
+      "d3",
+      "hls.js",
+      "marked",
+      "qrcode",
+      "valibot",
+      "vee-validate",
+      "@vee-validate/valibot",
+      "vue-cropperjs",
+      "youtubei.js",
+      "@material/material-color-utilities",
+      "@noble/hashes/legacy.js",
+      "@noble/hashes/utils.js",
+      "morphicons/adapters",
+      "morphicons/vue",
+      "@kappa-ui/core/dialog",
+      "@kappa-ui/core/drawer",
+      "@kappa-ui/core/drawer-menu",
+      "@kappa-ui/core/menu",
+      "@kappa-ui/core/overlay",
+      "@kappa-ui/core/ripple",
+      "@kappa-ui/core/swipe-actions",
+      "@kappa-ui/core/swipe-views",
+      "@kappa-ui/core/toast",
+      "@kappa-ui/core/tooltip",
+      "@tauri-apps/api/app",
+      "@tauri-apps/api/core",
+      "@tauri-apps/api/event",
+      "@tauri-apps/api/path",
+      "@tauri-apps/api/webview",
+      "@tauri-apps/api/webviewWindow",
+      "@tauri-apps/api/window",
+      "@tauri-apps/plugin-autostart",
+      "@tauri-apps/plugin-dialog",
+      "@tauri-apps/plugin-fs",
+      "@tauri-apps/plugin-global-shortcut",
+      "@tauri-apps/plugin-http",
+      "@tauri-apps/plugin-log",
+      "@tauri-apps/plugin-opener",
+    ],
   },
 
   test: {

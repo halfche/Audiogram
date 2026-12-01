@@ -1,5 +1,5 @@
 import { createApp } from "vue";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import piniaPluginPersistedstate from "pinia-plugin-persistedstate";
 import router from "./app/router";
@@ -68,6 +68,7 @@ sources.register(ymSourceProvider);
 
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate);
+setActivePinia(pinia);
 
 installReducedMotion();
 
@@ -80,8 +81,9 @@ if (!import.meta.env.DEV) {
   });
 }
 
-app.use(router);
 app.use(pinia);
+setActivePinia(pinia);
+app.use(router);
 app.use(i18n);
 app.use(VueQueryPlugin, { queryClient });
 app.use(toaster);

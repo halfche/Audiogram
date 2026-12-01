@@ -28,7 +28,7 @@
         placeholder="https://music.example.com"
         autocomplete="off"
         spellcheck="false"
-        @update:model-value="(val) => setBaseUrl(String(val))"
+        @update:model-value="(val: unknown) => setBaseUrl(String(val))"
       />
 
       <InputFloating
@@ -38,7 +38,7 @@
         :label="$t('settings.sources.nd.username')"
         autocomplete="off"
         spellcheck="false"
-        @update:model-value="(val) => setUsername(String(val))"
+        @update:model-value="(val: unknown) => setUsername(String(val))"
       />
 
       <InputFloating
@@ -48,7 +48,7 @@
         :label="$t('settings.sources.nd.password')"
         type="password"
         autocomplete="off"
-        @update:model-value="(val) => setPassword(String(val))"
+        @update:model-value="(val: unknown) => setPassword(String(val))"
       />
     </div>
   </SettingsGroup>

@@ -52,5 +52,22 @@
   "lastInQueue": "Последний в очереди",
   "playbackStopsAfter": "Дальше тишина",
   "repeatQueue": "Повтор очереди",
-  "repeatsThisTrack": "Этот трек повторится"
+  "repeatsThisTrack": "Этот трек повторится",
+  "graphicMode": "Графический режим",
+  "openGraphicFullscreen": "Открыть полноэкранный графический режим",
+  "liveRhythmSync": "В такт ритму",
+  "readyToSync": "Готов к синхронизации",
+  "clickForFullscreen": "Нажмите для полного экрана",
+  "graphicModes": {
+    "haloPulse": "Пульс ореола",
+    "haloPulseDesc": "Концентрические гармонические кольца вокруг обложки.",
+    "spectrumCrown": "Корона спектра",
+    "spectrumCrownDesc": "Радиальный эквалайзер вокруг центральной обложки.",
+    "prismWave": "Призма волн",
+    "prismWaveDesc": "Плавные многослойные волны частот по всему экрану.",
+    "kineticOrbit": "Кинетическая орбита",
+    "kineticOrbitDesc": "Реактивные частицы, ускоряющиеся в такт битам.",
+    "auroraSilk": "Шёлк авроры",
+    "auroraSilkDesc": "Плавные контуры авроры, реагирующие на энергию трека."
+  }
 }

@@ -26,7 +26,7 @@
     }
   },
   "vueCompilerOptions": {
-    "target": 3.3,
+    "target": 3.5,
     "extensions": [".vue"]
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],

@@ -1,4 +1,4 @@
-﻿import { createPinia, setActivePinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TrackSource, TrackState, type TrackEntity } from "@/db/entities";
 import { trackRepository } from "@/db/repositories";

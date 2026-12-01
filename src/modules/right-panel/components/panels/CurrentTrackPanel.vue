@@ -181,8 +181,13 @@
             </TrackContextMenu>
           </template>
 
+          <GraphicModeCard
+            class="mt-6"
+            :cover-color="playerColor.hex"
+          />
+
           <LyricsPreviewCard
-            class="mt-8"
+            class="mt-6"
             :cover-color="playerColor.hex"
           />
           <TrackDropdown context="queue" />
@@ -244,6 +249,7 @@ import IconFileImport from "~icons/tabler/file-import";
 import MarqueeBlock from "@/components/ui/marquee/MarqueeBlock.vue";
 import RightPanelHeader from "../RightPanelHeader.vue";
 import CurrentTrackCover from "./current-track/CurrentTrackCover.vue";
+import GraphicModeCard from "./current-track/GraphicModeCard.vue";
 import LyricsPreviewCard from "./current-track/LyricsPreviewCard.vue";
 import TrackContextMenu from "@/modules/tracks/components/menu/context-menu/TrackContextMenu.vue";
 import TrackDropdown from "@/modules/tracks/components/menu/dropdown/TrackDropdown.vue";

@@ -52,5 +52,22 @@
   "lastInQueue": "Last track in queue",
   "playbackStopsAfter": "Then playback stops",
   "repeatQueue": "Repeat queue",
-  "repeatsThisTrack": "Repeats this track"
+  "repeatsThisTrack": "Repeats this track",
+  "graphicMode": "Graphic Mode",
+  "openGraphicFullscreen": "Open fullscreen graphic mode",
+  "liveRhythmSync": "Synced with rhythm",
+  "readyToSync": "Ready to sync",
+  "clickForFullscreen": "Click for fullscreen",
+  "graphicModes": {
+    "haloPulse": "Halo Pulse",
+    "haloPulseDesc": "Concentric harmonic rings expanding around the cover on every beat.",
+    "spectrumCrown": "Spectrum Crown",
+    "spectrumCrownDesc": "96-bar radial equalizer orbiting the centered cover.",
+    "prismWave": "Prism Wave",
+    "prismWaveDesc": "Flowing multi-layer frequency waves across the stage.",
+    "kineticOrbit": "Kinetic Orbit",
+    "kineticOrbitDesc": "Beat-reactive starfield accelerating on kicks and snares.",
+    "auroraSilk": "Aurora Silk",
+    "auroraSilkDesc": "Harmonic silk contours sculpted by real-time track energy."
+  }
 }

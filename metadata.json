@@ -1,0 +1,6 @@
+{
+  "name": "Audiogram",
+  "description": "Local-first music player with rhythm-reactive graphic visualizers and fullscreen centerpiece mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

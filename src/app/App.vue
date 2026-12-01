@@ -22,6 +22,10 @@
     </TooltipProvider>
     <WhatsNewDialog />
     <DialogHost />
+    <FullscreenPlayer
+      v-if="visualizerStore.isFullscreenOpen"
+      @close="visualizerStore.closeFullscreen()"
+    />
     <NetworkStatusToast />
     <Toaster
       :max="2"
@@ -72,6 +76,8 @@ import { useRightPanelStore } from "@/modules/right-panel/store/right-panel.stor
 import { useNowPlayingTitle } from "@/modules/player/composables/useNowPlayingTitle";
 import { useExternalLinkInterceptor } from "@/composables/useExternalLinkInterceptor";
 import { usePlayerStore } from "@/modules/player/store/player.store";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
+import FullscreenPlayer from "@/modules/player/components/FullscreenPlayer.vue";
 import { useCssVar, useEventListener } from "@vueuse/core";
 import NetworkStatusToast from "@/components/NetworkStatusToast.vue";
 import { getLogger } from "@/lib/logger";
@@ -96,6 +102,7 @@ const { init, stopAllWatchers } = useWatchedFolders();
 const playerStore = usePlayerStore();
 const queueStore = useQueueStore();
 const rightPanelStore = useRightPanelStore();
+const visualizerStore = useVisualizerStore();
 
 const layouts: Record<string, VueComponent> = {
   default: DefaultLayout,

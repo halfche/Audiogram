@@ -72,9 +72,11 @@ import { getLogger } from "@/lib/logger";
 import { SEEK_STEP } from "@/modules/hotkeys";
 import { useImport } from "@/modules/library/composables/useImport";
 import { useWatchedFolders } from "@/modules/watched-folders/composables/useWatchedFolders";
+import { createDemoTrackFiles } from "@/modules/player/lib/demo-audio";
 import IconLogo from "~icons/audiogram/logo";
 import IconFolderPlus from "~icons/tabler/folder-plus";
 import IconFileImport from "~icons/tabler/file-import";
+import IconMusicSparkles from "~icons/tabler/disc";
 import IconPlugConnected from "~icons/tabler/plug-connected";
 import IconSettings from "~icons/tabler/settings";
 
@@ -94,7 +96,7 @@ interface Shortcut {
 const { isMobileLayout } = useDeviceLayout();
 const router = useRouter();
 const { t } = useI18n();
-const { pickAndImport } = useImport();
+const { importFiles, pickAndImport } = useImport();
 const { addFolder } = useWatchedFolders();
 
 const reportFailure = (action: string) => (error: unknown) => {
@@ -121,6 +123,16 @@ const quickActions = ([
     icon: IconFileImport,
     run: () => {
       pickAndImport({ title: t("common.import.button") }).catch(reportFailure("Importing files"));
+    },
+  },
+  {
+    labelKey: "home.actions.loadDemoTracks",
+    icon: IconMusicSparkles,
+    run: () => {
+      createDemoTrackFiles()
+        .then(files => importFiles(files))
+        .then(() => router.push(routeLocation.allMusic()))
+        .catch(reportFailure("Loading demo tracks"));
     },
   },
   {

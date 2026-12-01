@@ -263,7 +263,7 @@ export async function getAllTracksForQueue(sortKey: TrackSortKey | null, searchQ
   const q = searchQuery.trim();
   if (q.length > 0) {
     if (!sortKey) {
-      return (await searchIndexedTracks(q, 0, undefined)).tracks;
+      return (await searchIndexedTracks(q, 0)).tracks;
     }
     return loadTrackRelations(await searchedTracksSorted(q, sortKey));
   }

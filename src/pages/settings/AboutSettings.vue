@@ -1,3 +1,95 @@
+<script setup lang="ts">
+import { Spinner } from "@/components/ui/spinner";
+import IconGithub from "~icons/tabler/brand-github-filled";
+import IconTelegram from "~icons/tabler/brand-telegram";
+import IconChevronRight from "~icons/tabler/chevron-right";
+import IconExternalLink from "~icons/tabler/external-link";
+import IconBarBell from "~icons/tabler/brand-among-us";
+import IconDownload from "~icons/tabler/download";
+import IconCloudDownload from "~icons/tabler/cloud-download";
+import IconCheck from "~icons/tabler/check";
+import IconAlertTriangle from "~icons/tabler/alert-triangle";
+import IconSparkles from "~icons/tabler/sparkles";
+import IconFileExport from "~icons/tabler/file-export";
+import IconFileDescription from "~icons/tabler/file-description";
+import IconShieldLock from "~icons/tabler/shield-lock";
+import IconLicense from "~icons/tabler/license";
+
+import IconLogo from "~icons/audiogram/logo";
+import { toaster } from "@/app/toaster";
+import { useI18n } from "vue-i18n";
+
+import Button from "@/components/ui/button/Button.vue";
+import Link from "@/components/ui/link/Link.vue";
+import SettingsGroup from "@/modules/settings/components/SettingsGroup.vue";
+import SettingsItem from "@/modules/settings/components/SettingsItem.vue";
+import SettingsScreen from "@/modules/settings/components/SettingsScreen.vue";
+import { useChangelogStore } from "@/modules/update/store/changelog.store";
+import { useUpdateStore } from "@/modules/update/store/update.store";
+import { routeLocation } from "@/app/router/route-locations";
+import { useRouter } from "vue-router";
+import { exportLogs, getLogger } from "@/lib/logger";
+import { computed, ref } from "vue";
+
+const isExporting = ref(false);
+
+const router = useRouter();
+
+const dateYear = new Date().getFullYear();
+const appVersion = __APP_VERSION__;
+const buildTime = __BUILD_TIME__;
+const { t } = useI18n();
+const changelog = useChangelogStore();
+const updateStore = useUpdateStore();
+
+const updateStatus = computed(() => updateStore.status);
+const isUpdateBusy = computed(() => updateStore.isBusy);
+const updateErrorMessage = computed(() => updateStore.error?.message);
+const hasUnseenUpdate = computed(() => changelog.hasUnseenUpdate);
+const checkUpdates = () => updateStore.check();
+const openWhatsNew = () => changelog.openDialog();
+const openTerms = () => router.push(routeLocation.settingsTerms());
+const openPrivacy = () => router.push(routeLocation.settingsPrivacy());
+
+const checkStateLabel = computed(() => {
+  switch (updateStatus.value) {
+    case "checking":
+      return t("update.checking");
+    case "up-to-date":
+      return t("update.upToDate");
+    case "error":
+      return t("update.updaterError");
+    default:
+      return t("update.checkForUpdates");
+  }
+});
+
+const exportLogsError = ref<string | null>(null);
+
+const handleExportLogs = async () => {
+  exportLogsError.value = null;
+  isExporting.value = true;
+  await exportLogs().match(
+    (success) => {
+      if (success.kind === "saved")
+        toaster.add({ title: t("settings.about.logsExportedTo", { path: success.path }), color: "success" });
+      if (success.kind === "downloaded")
+        toaster.add({ title: t("settings.about.logsDownloaded", { filename: success.filename }), color: "success" });
+    },
+    (err) => {
+      if (err.type === "NO_DATA")
+        toaster.add({ title: t("settings.about.logsEmpty"), color: "warning" });
+      else {
+        getLogger().error(`[AboutSettings] Exporting logs failed: ${err.reason}`);
+        exportLogsError.value = t("settings.about.logsExportFailed");
+      }
+    },
+  );
+
+  isExporting.value = false;
+};
+</script>
+
 <template>
   <SettingsScreen :title="$t('settings.index.about')">
     <SettingsGroup>
@@ -48,21 +140,21 @@
         class="w-full h-14 justify-start"
         size="xl"
         variant="ghost"
-        :class="{ 'text-destructive': updateStore.status === 'error' }"
-        :disabled="updateStore.isBusy"
-        :title="updateStore.error?.message"
-        @click="updateStore.check()"
+        :class="{ 'text-destructive': updateStatus === 'error' }"
+        :disabled="isUpdateBusy"
+        :title="updateErrorMessage"
+        @click="checkUpdates"
       >
         <Spinner
-          v-if="updateStore.status === 'checking'"
+          v-if="updateStatus === 'checking'"
           class="size-6"
         />
         <IconCheck
-          v-else-if="updateStore.status === 'up-to-date'"
+          v-else-if="updateStatus === 'up-to-date'"
           class="size-6"
         />
         <IconAlertTriangle
-          v-else-if="updateStore.status === 'error'"
+          v-else-if="updateStatus === 'error'"
           class="size-6"
         />
         <IconCloudDownload
@@ -74,12 +166,12 @@
       <SettingsItem
         :icon="IconSparkles"
         :title="$t('settings.about.whatsNew')"
-        @click="changelog.openDialog()"
+        @click="openWhatsNew"
       >
         <template #action>
           <div class="flex items-center gap-2">
             <span
-              v-if="changelog.hasUnseenUpdate"
+              v-if="hasUnseenUpdate"
               class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
             >
               {{ $t("settings.about.newBadge") }}
@@ -112,7 +204,7 @@
       <SettingsItem
         :icon="IconFileDescription"
         :title="$t('settings.about.termsOfService')"
-        @click="router.push(routeLocation.settingsTerms())"
+        @click="openTerms"
       >
         <template #action>
           <IconChevronRight
@@ -124,7 +216,7 @@
       <SettingsItem
         :icon="IconShieldLock"
         :title="$t('settings.about.privacyPolicy')"
-        @click="router.push(routeLocation.settingsPrivacy())"
+        @click="openPrivacy"
       >
         <template #action>
           <IconChevronRight
@@ -163,87 +255,3 @@
     </div>
   </SettingsScreen>
 </template>
-
-<script setup lang="ts">
-import { Spinner } from "@/components/ui/spinner";
-import IconGithub from "~icons/tabler/brand-github-filled";
-import IconTelegram from "~icons/tabler/brand-telegram";
-import IconChevronRight from "~icons/tabler/chevron-right";
-import IconExternalLink from "~icons/tabler/external-link";
-import IconBarBell from "~icons/tabler/brand-among-us";
-import IconDownload from "~icons/tabler/download";
-import IconCloudDownload from "~icons/tabler/cloud-download";
-import IconCheck from "~icons/tabler/check";
-import IconAlertTriangle from "~icons/tabler/alert-triangle";
-import IconSparkles from "~icons/tabler/sparkles";
-import IconFileExport from "~icons/tabler/file-export";
-import IconFileDescription from "~icons/tabler/file-description";
-import IconShieldLock from "~icons/tabler/shield-lock";
-import IconLicense from "~icons/tabler/license";
-
-import IconLogo from "~icons/audiogram/logo";
-import { toaster } from "@/app/toaster";
-import { useI18n } from "vue-i18n";
-
-import Button from "@/components/ui/button/Button.vue";
-import Link from "@/components/ui/link/Link.vue";
-import SettingsGroup from "@/modules/settings/components/SettingsGroup.vue";
-import SettingsItem from "@/modules/settings/components/SettingsItem.vue";
-import SettingsScreen from "@/modules/settings/components/SettingsScreen.vue";
-import { useChangelogStore } from "@/modules/update/store/changelog.store";
-import { useUpdateStore } from "@/modules/update/store/update.store";
-import { routeLocation } from "@/app/router/route-locations";
-import { useRouter } from "vue-router";
-import { exportLogs, getLogger } from "@/lib/logger";
-import { computed, ref } from "vue";
-
-const isExporting = ref(false);
-
-const router = useRouter();
-
-const dateYear = new Date().getFullYear();
-const appVersion = __APP_VERSION__;
-const buildTime = __BUILD_TIME__;
-const { t } = useI18n();
-const changelog = useChangelogStore();
-const updateStore = useUpdateStore();
-
-const checkStateLabel = computed(() => {
-  switch (updateStore.status) {
-    case "checking":
-      return t("update.checking");
-    case "up-to-date":
-      return t("update.upToDate");
-    case "error":
-      return t("update.updaterError");
-    default:
-      return t("update.checkForUpdates");
-  }
-});
-
-const exportLogsError = ref<string | null>(null);
-
-const handleExportLogs = async () => {
-  exportLogsError.value = null;
-  isExporting.value = true;
-  await exportLogs().match(
-    (success) => {
-      if (success.kind === "saved")
-        toaster.add({ title: t("settings.about.logsExportedTo", { path: success.path }), color: "success" });
-      if (success.kind === "downloaded")
-        toaster.add({ title: t("settings.about.logsDownloaded", { filename: success.filename }), color: "success" });
-    },
-    (err) => {
-      if (err.type === "NO_DATA")
-        toaster.add({ title: t("settings.about.logsEmpty"), color: "warning" });
-      else {
-        getLogger().error(`[AboutSettings] Exporting logs failed: ${err.reason}`);
-        exportLogsError.value = t("settings.about.logsExportFailed");
-      }
-    },
-  );
-
-  isExporting.value = false;
-};
-
-</script>

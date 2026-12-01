@@ -2,6 +2,7 @@
   "actions": {
     "addFolder": "Добавить папку...",
     "importFiles": "Импортировать файлы...",
+    "loadDemoTracks": "Загрузить демо-треки...",
     "connectSource": "Подключить источник...",
     "settings": "Настройки"
   },
