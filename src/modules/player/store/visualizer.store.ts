@@ -2,11 +2,14 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import {
   isVisualizerModeId,
+  isVisualizerTheme,
   type FullscreenTab,
   type VisualizerModeId,
+  type VisualizerTheme,
 } from "../lib/visualizer-modes";
 
 const STORAGE_KEY = "audiogram:visualizer-mode";
+const THEME_STORAGE_KEY = "audiogram:visualizer-theme";
 
 function readInitialMode(): VisualizerModeId {
   try {
@@ -18,11 +21,25 @@ function readInitialMode(): VisualizerModeId {
   catch {
     // Ignore storage access errors in restricted contexts
   }
-  return "halo-pulse";
+  return "perimeter-ambilight";
+}
+
+function readInitialTheme(): VisualizerTheme {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved && isVisualizerTheme(saved)) {
+      return saved;
+    }
+  }
+  catch {
+    // Ignore storage access errors in restricted contexts
+  }
+  return "dark";
 }
 
 export const useVisualizerStore = defineStore("visualizer", () => {
   const mode = ref<VisualizerModeId>(readInitialMode());
+  const theme = ref<VisualizerTheme>(readInitialTheme());
   const isFullscreenOpen = ref(false);
   const fullscreenTab = ref<FullscreenTab>("graphic");
 
@@ -34,6 +51,20 @@ export const useVisualizerStore = defineStore("visualizer", () => {
     catch {
       // Ignore storage write errors
     }
+  };
+
+  const setTheme = (nextTheme: VisualizerTheme) => {
+    theme.value = nextTheme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    }
+    catch {
+      // Ignore storage write errors
+    }
+  };
+
+  const toggleTheme = () => {
+    setTheme(theme.value === "dark" ? "light" : "dark");
   };
 
   const setFullscreenTab = (tab: FullscreenTab) => {
@@ -68,9 +99,12 @@ export const useVisualizerStore = defineStore("visualizer", () => {
 
   return {
     mode,
+    theme,
     isFullscreenOpen,
     fullscreenTab,
     setMode,
+    setTheme,
+    toggleTheme,
     setFullscreenTab,
     openFullscreen,
     closeFullscreen,

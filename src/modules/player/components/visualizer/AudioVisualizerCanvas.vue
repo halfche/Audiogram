@@ -1,37 +1,55 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import { usePlayerStore } from "@/modules/player/store/player.store";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { useAudioVisualizer } from "@/modules/player/composables/useAudioVisualizer";
 import {
   createOrbitParticles,
   renderVisualizerFrame,
   type VisualizerVariant,
 } from "@/modules/player/lib/visualizer-renderers";
-import type { VisualizerModeId } from "@/modules/player/lib/visualizer-modes";
+import type { VisualizerModeId, VisualizerTheme } from "@/modules/player/lib/visualizer-modes";
 
 interface Props {
   mode: VisualizerModeId;
   variant?: VisualizerVariant;
+  theme?: VisualizerTheme;
   accentColor?: string;
   centerRadius?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   variant: "preview",
+  theme: undefined,
   accentColor: "#8b5cf6",
   centerRadius: 0,
 });
 
 const canvasRef = useTemplateRef<HTMLCanvasElement>("canvasRef");
 const playerStore = usePlayerStore();
-const { frequencyData, timeDomainData, bass, mid, treble, energy, beat } = useAudioVisualizer();
+const visualizerStore = useVisualizerStore();
+const resolvedTheme = computed(() => props.theme ?? visualizerStore.theme);
+const {
+  frequencyData,
+  timeDomainData,
+  logBands,
+  peakBands,
+  bass,
+  mid,
+  presence,
+  treble,
+  energy,
+  beat,
+  zeroCrossing,
+} = useAudioVisualizer();
 
-const particles = createOrbitParticles(96);
+const particles = createOrbitParticles(128);
 const size = ref({ width: 320, height: 180 });
 
 let observer: ResizeObserver | null = null;
 let drawRaf: number | null = null;
 let startTime = performance.now();
+let prevFrameTime = startTime;
 
 const syncSize = () => {
   const canvas = canvasRef.value;
@@ -49,6 +67,9 @@ const syncSize = () => {
 };
 
 const drawLoop = (now: number) => {
+  const dt = Math.min(0.05, Math.max(0.004, (now - prevFrameTime) / 1000));
+  prevFrameTime = now;
+
   const canvas = canvasRef.value;
   if (canvas) {
     const ctx = canvas.getContext("2d");
@@ -61,15 +82,21 @@ const drawLoop = (now: number) => {
         width: size.value.width,
         height: size.value.height,
         variant: props.variant,
+        theme: resolvedTheme.value,
         centerRadius: props.centerRadius,
         freq: frequencyData.value,
         timeDomain: timeDomainData.value,
+        logBands: logBands.value,
+        peakBands: peakBands.value,
         bass: bass.value,
         mid: mid.value,
+        presence: presence.value,
         treble: treble.value,
         energy: energy.value,
         beat: beat.value,
+        zeroCrossing: zeroCrossing.value,
         time: (now - startTime) / 1000,
+        dt,
         accentHex: props.accentColor,
         isPlaying: playerStore.isPlaying,
         particles,
@@ -82,6 +109,7 @@ const drawLoop = (now: number) => {
 
 onMounted(() => {
   startTime = performance.now();
+  prevFrameTime = startTime;
   syncSize();
   if (canvasRef.value && typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(syncSize);

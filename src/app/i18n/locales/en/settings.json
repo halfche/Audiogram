@@ -159,6 +159,8 @@
     },
     "contrast": "Contrast",
     "contrastDescription": "Brighter text and borders",
+    "visualizerTheme": "Light visualizer theme",
+    "visualizerThemeDescription": "Switch graphic visualizer and fullscreen backdrop between dark and light themes",
     "contrastModes": {
       "system": "System",
       "off": "Off",

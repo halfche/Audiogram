@@ -72,6 +72,29 @@
     </SettingsGroup>
 
     <SettingsGroup>
+      <Item
+        class="cursor-pointer"
+        @click="toggleVisualizerTheme"
+      >
+        <ItemContent>
+          <ItemTitle>{{ $t("settings.appearance.visualizerTheme") }}</ItemTitle>
+          <ItemDescription>{{ $t("settings.appearance.visualizerThemeDescription") }}</ItemDescription>
+        </ItemContent>
+        <ItemActions class="flex items-center gap-2.5">
+          <span class="text-xs font-medium text-muted-foreground">
+            {{ isLightVisualizer ? $t("settings.appearance.themes.light") : $t("settings.appearance.themes.dark") }}
+          </span>
+          <Switch
+            :model-value="isLightVisualizer"
+            :aria-label="$t('settings.appearance.visualizerTheme')"
+            @click.stop
+            @update:model-value="setVisualizerLightTheme"
+          />
+        </ItemActions>
+      </Item>
+    </SettingsGroup>
+
+    <SettingsGroup>
       <div class="px-4 py-4">
         <div class="mb-3 text-primary font-medium">
           {{ $t("settings.appearance.accentColor") }}
@@ -156,6 +179,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import {
   Item,
   ItemActions,
@@ -171,6 +195,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AccentColorPicker from "@/modules/settings/components/AccentColorPicker.vue";
 import SettingsGroup from "@/modules/settings/components/SettingsGroup.vue";
@@ -182,6 +207,7 @@ import { useZoom } from "@/modules/settings/composables/useZoom";
 import { useFont } from "@/modules/settings/composables/useFont";
 import type { FontId } from "@/modules/settings/fonts";
 import { fontPreviewStack } from "@/modules/settings/fonts";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { platformCaps } from "@/lib/environment/platformCaps";
 
 const {
@@ -192,6 +218,15 @@ const {
 } = useAppearanceSettings();
 
 const { isHighContrast } = useContrast();
+
+const visualizerStore = useVisualizerStore();
+const isLightVisualizer = computed(() => visualizerStore.theme === "light");
+const setVisualizerLightTheme = (light: boolean) => {
+  visualizerStore.setTheme(light ? "light" : "dark");
+};
+const toggleVisualizerTheme = () => {
+  visualizerStore.toggleTheme();
+};
 
 const {
   zoom, zoomLevels, setZoom,

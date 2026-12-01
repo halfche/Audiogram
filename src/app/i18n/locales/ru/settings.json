@@ -159,6 +159,8 @@
     },
     "contrast": "Контрастность",
     "contrastDescription": "Более яркий текст и границы",
+    "visualizerTheme": "Светлая тема визуализатора",
+    "visualizerThemeDescription": "Переключение между тёмным и светлым оформлением графического режима",
     "contrastModes": {
       "system": "Системная",
       "off": "Выкл",
