@@ -71,6 +71,11 @@ export const useLyricsStore = defineStore("lyrics", () => {
 
   const reload = (): Promise<void> => loadFor(playerStore.currentTrack, { force: true });
 
+  const setAdHocLyrics = (lyrics: TrackLyricsLoadResult) => {
+    result.value = lyrics;
+    isLoading.value = false;
+  };
+
   return {
     status,
     reason,
@@ -84,5 +89,6 @@ export const useLyricsStore = defineStore("lyrics", () => {
     setPreviewOffset,
     loadFor,
     reload,
+    setAdHocLyrics,
   };
 });

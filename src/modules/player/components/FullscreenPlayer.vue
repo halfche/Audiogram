@@ -1,19 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import NuxtImage from "@/components/ui/image/NuxtImage.vue";
 import { Scrollable } from "@/components/ui/scrollable";
+import { Spinner } from "@/components/ui/spinner";
 import { formatDuration } from "@/lib/format/time";
 import { useQueueStore } from "@/modules/queue/store/queue.store";
 import { usePlayerStore } from "@/modules/player/store/player.store";
 import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { useAudioVisualizer } from "@/modules/player/composables/useAudioVisualizer";
+import { useCurrentLyrics } from "@/modules/player/composables/useCurrentLyrics";
+import { useLyricsActions } from "@/modules/player/composables/useLyricsActions";
 import { useMobilePlayerColor } from "@/modules/player/composables/useMobilePlayerColor";
 import { useDisplayedPlaybackTime } from "@/modules/player/composables/useDisplayedPlaybackTime";
 import { usePlayerProgress } from "@/modules/tracks/composables/usePlayerProgress";
 import { useCurrentTrackChapters } from "@/modules/tracks/composables/useCurrentTrackChapters";
 import { useToggleTrackLike } from "@/modules/tracks/composables/useToggleTrackLike";
-import { VISUALIZER_MODES } from "@/modules/player/lib/visualizer-modes";
+import {
+  getVisualizerCategory,
+  VISUALIZER_CATEGORIES,
+  VISUALIZER_MODES,
+  type VisualizerCategory,
+} from "@/modules/player/lib/visualizer-modes";
 import IconX from "~icons/tabler/x";
 import IconShuffle from "~icons/tabler/arrows-shuffle-2";
 import IconPlayerTrackPrevFilled from "~icons/tabler/player-track-prev-filled";
@@ -24,6 +32,11 @@ import IconHeart from "~icons/tabler/heart";
 import IconHeartFilled from "~icons/tabler/heart-filled";
 import IconSparkles from "~icons/tabler/sparkles";
 import IconMicrophone2 from "~icons/tabler/microphone-2";
+import IconSubtitles from "~icons/tabler/subtitles";
+import IconFeather from "~icons/tabler/feather";
+import IconFileUpload from "~icons/tabler/file-upload";
+import IconPhotoSearch from "~icons/tabler/photo-search";
+import IconWand from "~icons/tabler/wand";
 import { useCurrentTrackCover } from "../composables/useCurrentTrackCover";
 import PlayButton from "./PlayButton.vue";
 import RangeSelector from "./RangeSelector.vue";
@@ -42,6 +55,15 @@ const visualizerStore = useVisualizerStore();
 const { toggleTrackLike } = useToggleTrackLike();
 const { color: playerColor } = useMobilePlayerColor();
 const { bass, mid, beat, energy } = useAudioVisualizer();
+const { lines: syncedLines, plainLines, activeLineIndex, status: lyricsStatus, seekToLine } = useCurrentLyrics();
+const {
+  attachFile,
+  generateLyrics,
+  findAndApplyCover,
+  isGenerating,
+  isFindingCover,
+  isPending,
+} = useLyricsActions();
 const { currentTime: displayedTime, duration: displayedDuration } = useDisplayedPlaybackTime();
 const { displayProgress, isTransitionEnabled, onScrubStart, onScrub, onScrubEnd } = usePlayerProgress();
 const { chapters } = useCurrentTrackChapters();
@@ -54,7 +76,7 @@ const updateHubRadius = () => {
   const el = hubRef.value;
   if (!el) return;
   const rect = el.getBoundingClientRect();
-  hubRadius.value = Math.max(155, Math.min(265, Math.min(rect.width, rect.height) * 0.44));
+  hubRadius.value = Math.max(150, Math.min(255, Math.min(rect.width, rect.height) * 0.42));
 };
 
 const handleKeyDown = (event: KeyboardEvent) => {
@@ -78,8 +100,18 @@ onUnmounted(() => {
   window.removeEventListener("keydown", handleKeyDown);
 });
 
-const edgeModes = VISUALIZER_MODES.filter(item => item.category === "edge");
-const centerModes = VISUALIZER_MODES.filter(item => item.category === "center");
+const selectedCategory = ref<VisualizerCategory>(getVisualizerCategory(visualizerStore.mode));
+
+watch(
+  () => visualizerStore.mode,
+  (mode) => {
+    selectedCategory.value = getVisualizerCategory(mode);
+  },
+);
+
+const filteredModes = computed(() =>
+  VISUALIZER_MODES.filter(item => item.category === selectedCategory.value),
+);
 
 const effectiveAccent = computed(() =>
   playerColor.value.hex === "#535353" ? "#8b5cf6" : playerColor.value.hex,
@@ -88,10 +120,14 @@ const effectiveAccent = computed(() =>
 const isLightGraphic = computed(() =>
   visualizerStore.fullscreenTab === "graphic" && visualizerStore.theme === "light",
 );
+const isClassic = computed(() => visualizerStore.classicMode);
 
-const backdropBlurScaleStyle = computed(() => ({
-  transform: `scale(${(1.22 + bass.value * 0.08 + beat.value * 0.04).toFixed(4)})`,
-}));
+const backdropBlurScaleStyle = computed(() => {
+  if (isClassic.value) return {};
+  return {
+    transform: `scale(${(1.22 + bass.value * 0.08 + beat.value * 0.04).toFixed(4)})`,
+  };
+});
 
 const ambientOrbPrimaryStyle = computed(() => ({
   background: `radial-gradient(circle, ${effectiveAccent.value}${isLightGraphic.value ? "44" : "58"} 0%, transparent 70%)`,
@@ -103,20 +139,59 @@ const ambientOrbSecondaryStyle = computed(() => ({
   transform: `translate(18%, 14%) scale(${(1 + mid.value * 0.25 + energy.value * 0.15).toFixed(3)})`,
 }));
 
-const scrimStyle = computed(() => (isLightGraphic.value
-  ? {
-      background: `radial-gradient(circle at 50% 48%, rgba(255,255,255,0.52) 0%, rgba(244,244,245,0.72) 60%, rgba(228,228,231,0.88) 100%)`,
-    }
-  : {
-      background: `radial-gradient(circle at 50% 48%, rgba(9,9,11,0.38) 0%, rgba(9,9,11,0.68) 62%, rgba(9,9,11,0.88) 100%)`,
-    }));
+const scrimStyle = computed(() => {
+  if (isLightGraphic.value) {
+    return {
+      background: "radial-gradient(circle at 50% 48%, rgba(255,255,255,0.52) 0%, rgba(244,244,245,0.72) 60%, rgba(228,228,231,0.88) 100%)",
+    };
+  }
+  return {
+    background: "radial-gradient(circle at 50% 48%, rgba(9,9,11,0.38) 0%, rgba(9,9,11,0.68) 62%, rgba(9,9,11,0.88) 100%)",
+  };
+});
 
-const coverFrameStyle = computed(() => ({
-  transform: `scale(${(1 + beat.value * 0.042).toFixed(4)})`,
-  boxShadow: isLightGraphic.value
-    ? `0 24px 64px -14px ${effectiveAccent.value}44, 0 0 ${Math.round(28 + beat.value * 36)}px ${effectiveAccent.value}28, inset 0 1px 1px rgba(255,255,255,0.85)`
-    : `0 28px 80px -12px rgba(0,0,0,0.72), 0 0 ${Math.round(36 + beat.value * 48)}px ${effectiveAccent.value}40, inset 0 1px 1px rgba(255,255,255,0.28)`,
-}));
+const coverFrameStyle = computed(() => {
+  if (isClassic.value) return {};
+  return {
+    transform: `scale(${(1 + beat.value * 0.042).toFixed(4)})`,
+    boxShadow: isLightGraphic.value
+      ? `0 24px 64px -14px ${effectiveAccent.value}44, 0 0 ${Math.round(28 + beat.value * 36)}px ${effectiveAccent.value}28, inset 0 1px 1px rgba(255,255,255,0.85)`
+      : `0 28px 80px -12px rgba(0,0,0,0.72), 0 0 ${Math.round(36 + beat.value * 48)}px ${effectiveAccent.value}40, inset 0 1px 1px rgba(255,255,255,0.28)`,
+  };
+});
+
+const glassPillClass = computed(() => {
+  if (isClassic.value) {
+    return isLightGraphic.value
+      ? "border-zinc-300 bg-white text-zinc-800"
+      : "border-zinc-800 bg-zinc-900 text-white";
+  }
+  return isLightGraphic.value
+    ? "border-white/80 bg-white/50 text-zinc-800 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_8px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]"
+    : "border-white/18 bg-white/[0.09] text-white/90 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_8px_32px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.2)]";
+});
+
+const activeSyncedLine = computed(() => {
+  const idx = activeLineIndex.value;
+  if (idx >= 0 && syncedLines.value[idx]) return syncedLines.value[idx];
+  return null;
+});
+
+const nextSyncedText = computed(() => {
+  const idx = activeLineIndex.value;
+  if (idx >= 0 && syncedLines.value[idx + 1]) return syncedLines.value[idx + 1].text;
+  if (idx < 0 && syncedLines.value[0]) return syncedLines.value[0].text;
+  return "";
+});
+
+const overlayCurrentText = computed(() => {
+  if (activeSyncedLine.value) return activeSyncedLine.value.text;
+  if (syncedLines.value.length > 0) return syncedLines.value[0].text;
+  if (plainLines.value.length > 0) return plainLines.value[0];
+  return "";
+});
+
+const hasAnyLyrics = computed(() => syncedLines.value.length > 0 || plainLines.value.length > 0);
 
 const formattedCurrentTime = computed(() => formatDuration(displayedTime.value));
 const formattedDuration = computed(() => {
@@ -127,6 +202,19 @@ const formattedDuration = computed(() => {
 const toggleLike = () => {
   if (!libraryTrack.value) return;
   toggleTrackLike(libraryTrack.value).catch(() => {});
+};
+
+const handleOverlayGenerate = () => {
+  if (!track.value) return;
+  generateLyrics(track.value).catch(() => {});
+};
+
+const handleOverlayClick = () => {
+  if (activeSyncedLine.value) {
+    seekToLine(activeSyncedLine.value);
+    return;
+  }
+  visualizerStore.setFullscreenTab("lyrics");
 };
 </script>
 
@@ -139,8 +227,11 @@ const toggleLike = () => {
       aria-modal="true"
       :aria-label="$t('player.fullscreen')"
     >
-      <!-- Dynamic Atmospheric Background: Blurred Matte Album Cover + Reactive Ambient Glow -->
-      <div class="pointer-events-none absolute inset-0 overflow-hidden">
+      <!-- Dynamic Atmospheric Background (omitted in Classic Lightweight Mode) -->
+      <div
+        v-if="!isClassic"
+        class="pointer-events-none absolute inset-0 overflow-hidden"
+      >
         <div
           v-if="coverUrl"
           class="absolute inset-0 transition-transform duration-150 ease-out will-change-transform motion-reduce:transform-none!"
@@ -167,7 +258,6 @@ const toggleLike = () => {
           </NuxtImage>
         </div>
 
-        <!-- Secondary Reactive Color Aura Orbs -->
         <div
           class="absolute -top-24 -left-24 size-[55vw] max-w-[760px] rounded-full blur-[110px] transition-transform duration-150 will-change-transform"
           :style="ambientOrbPrimaryStyle"
@@ -177,7 +267,6 @@ const toggleLike = () => {
           :style="ambientOrbSecondaryStyle"
         />
 
-        <!-- Matte Frosted Scrim for Visual Legibility -->
         <div
           class="absolute inset-0 backdrop-blur-md transition-colors duration-700"
           :style="scrimStyle"
@@ -197,9 +286,9 @@ const toggleLike = () => {
         />
       </div>
 
-      <!-- Top Bar: Glassmorphic Mode Switcher (Graphic / Lyrics) + Exit -->
-      <header class="relative z-20 flex shrink-0 items-center justify-between px-5 py-4 sm:px-8">
-        <div class="flex min-w-0 items-center gap-3">
+      <!-- Top Bar: Track / Graphic Quick Toggles + Mode Switcher + Exit -->
+      <header class="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-8">
+        <div class="flex min-w-0 items-center gap-2">
           <div
             v-if="visualizerStore.fullscreenTab === 'lyrics'"
             class="flex min-w-0 flex-col"
@@ -211,23 +300,40 @@ const toggleLike = () => {
               {{ track?.artist }}
             </span>
           </div>
-          <div
-            v-else
-            class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-xl backdrop-saturate-150"
-            :class="isLightGraphic
-              ? 'border-white/75 bg-white/45 text-zinc-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-              : 'border-white/18 bg-white/[0.08] text-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'"
-          >
-            <IconSparkles class="size-3.5 shrink-0" />
-            <span class="whitespace-nowrap">{{ $t("player.graphicMode") }}</span>
-          </div>
+          <template v-else>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+              :class="[
+                glassPillClass,
+                visualizerStore.showLyricsOverlay ? 'ring-1 ring-primary/60' : 'opacity-75 hover:opacity-100',
+              ]"
+              :title="$t('player.lyricsOverlayToggle')"
+              @click="visualizerStore.toggleLyricsOverlay()"
+            >
+              <IconSubtitles class="size-3.5 shrink-0" />
+              <span class="hidden whitespace-nowrap sm:inline">{{ $t("player.lyricsOverlay") }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+              :class="[
+                glassPillClass,
+                isClassic ? 'ring-1 ring-primary/60' : 'opacity-80 hover:opacity-100',
+              ]"
+              :title="$t('player.classicModeHint')"
+              @click="visualizerStore.toggleClassicMode()"
+            >
+              <IconFeather class="size-3.5 shrink-0" />
+              <span class="hidden whitespace-nowrap sm:inline">{{ $t("player.classicMode") }}</span>
+            </button>
+          </template>
         </div>
 
         <div
-          class="flex items-center gap-1.5 rounded-full border p-1 backdrop-blur-2xl backdrop-saturate-150"
-          :class="isLightGraphic
-            ? 'border-white/80 bg-white/50 shadow-[0_8px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]'
-            : 'border-white/18 bg-white/[0.09] shadow-[0_8px_32px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.2)]'"
+          class="flex items-center gap-1.5 rounded-full border p-1"
+          :class="glassPillClass"
         >
           <button
             type="button"
@@ -254,10 +360,8 @@ const toggleLike = () => {
         </div>
 
         <Button
-          class="rounded-full border backdrop-blur-xl backdrop-saturate-150"
-          :class="isLightGraphic
-            ? 'border-white/75 bg-white/45 text-zinc-800 hover:bg-white/70 hover:text-zinc-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-            : 'border-white/18 bg-white/[0.08] text-white/85 hover:bg-white/18 hover:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'"
+          class="rounded-full border"
+          :class="glassPillClass"
           size="icon-lg"
           variant="ghost"
           :aria-label="$t('player.exitFullscreen')"
@@ -267,10 +371,10 @@ const toggleLike = () => {
         </Button>
       </header>
 
-      <!-- Centered Glassmorphic Stage: Frosted Glass Cover Frame & Navigation Dock Surrounded by Visualizer -->
+      <!-- Centered Glassmorphic Stage: Cover + Navigation Dock + Universal Liquid Glass Lyric Bar -->
       <div
         v-if="visualizerStore.fullscreenTab === 'graphic'"
-        class="relative z-10 flex min-h-0 flex-1 items-center justify-center px-6"
+        class="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6"
       >
         <div
           ref="hubRef"
@@ -278,13 +382,14 @@ const toggleLike = () => {
         >
           <!-- Optical Frosted Glass Bezel Holding Album Artwork -->
           <div
-            class="rounded-3xl border p-2.5 backdrop-blur-2xl backdrop-saturate-150 transition-transform duration-75 ease-out will-change-transform motion-reduce:transform-none!"
-            :class="isLightGraphic
-              ? 'border-white/80 bg-white/45'
-              : 'border-white/22 bg-white/[0.09]'"
+            class="rounded-3xl border p-2.5 transition-transform duration-75 ease-out will-change-transform motion-reduce:transform-none!"
+            :class="[
+              isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-150',
+              isLightGraphic ? 'border-white/80 bg-white/45' : 'border-white/22 bg-white/[0.09]',
+            ]"
             :style="coverFrameStyle"
           >
-            <div class="aspect-square w-48 overflow-hidden rounded-2xl bg-zinc-900/30 sm:w-56 xl:w-64">
+            <div class="aspect-square w-44 overflow-hidden rounded-2xl bg-zinc-900/30 sm:w-52 xl:w-60">
               <NuxtImage
                 v-slot="{ imgAttrs, isLoaded, src }"
                 :src="coverUrl"
@@ -307,30 +412,31 @@ const toggleLike = () => {
 
           <!-- Unified Frosted Glass Track & Navigation Dock -->
           <div
-            class="mt-5 w-full max-w-sm rounded-3xl border px-5 py-4 backdrop-blur-2xl backdrop-saturate-150"
-            :class="isLightGraphic
-              ? 'border-white/85 bg-white/52 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)]'
-              : 'border-white/18 bg-white/[0.08] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.22)]'"
+            class="mt-4 w-full max-w-sm rounded-3xl border px-5 py-4"
+            :class="[
+              isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-150',
+              isLightGraphic
+                ? 'border-white/85 bg-white/60 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)]'
+                : 'border-white/18 bg-white/[0.09] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.22)]',
+            ]"
           >
-            <!-- Track Title & Artist -->
             <div class="w-full px-1">
               <h2
-                class="truncate text-xl font-bold tracking-tight text-balance sm:text-2xl"
+                class="truncate text-lg font-bold tracking-tight text-balance sm:text-xl"
                 :class="isLightGraphic ? 'text-zinc-950' : 'text-white'"
               >
                 {{ track?.title ?? $t("player.nothingPlayingTitle") }}
               </h2>
               <p
-                class="mt-0.5 truncate text-sm font-medium"
+                class="mt-0.5 truncate text-xs font-medium sm:text-sm"
                 :class="isLightGraphic ? 'text-zinc-700' : 'text-white/75'"
               >
                 {{ track?.artist ?? $t("player.nothingPlayingSub") }}
               </p>
             </div>
 
-            <!-- Glass Scrubber & Tabular Time -->
             <div
-              class="mt-4 w-full px-0.5"
+              class="mt-3.5 w-full px-0.5"
               :class="[
                 isLightGraphic
                   ? '[--range-bg:rgba(24,24,27,0.14)] [--range-bg-hover:rgba(24,24,27,0.22)] [--range-filled:#18181b]'
@@ -363,8 +469,7 @@ const toggleLike = () => {
               </div>
             </div>
 
-            <!-- Glass Playback Navigation Buttons -->
-            <div class="mt-3 flex items-center justify-center gap-2 sm:gap-3">
+            <div class="mt-2.5 flex items-center justify-center gap-2 sm:gap-3">
               <Button
                 class="rounded-full"
                 size="icon-md"
@@ -396,11 +501,11 @@ const toggleLike = () => {
               </Button>
 
               <PlayButton
-                class="size-12 min-w-12 border shadow-lg backdrop-blur-md"
+                class="size-11 min-w-11 border shadow-lg"
                 :class="isLightGraphic
                   ? 'border-zinc-900/15 bg-zinc-950 text-white hover:bg-zinc-800'
                   : 'border-white/30 bg-white/90 text-zinc-950 hover:bg-white'"
-                :icon-size="34"
+                :icon-size="32"
               />
 
               <Button
@@ -463,6 +568,60 @@ const toggleLike = () => {
             </div>
           </div>
         </div>
+
+        <!-- Universal Liquid Glass Lyric Strip (Works with ALL visualizers when toggled ON) -->
+        <div
+          v-if="visualizerStore.showLyricsOverlay && track"
+          class="mt-3.5 flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 transition-all duration-300"
+          :class="[
+            isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-180',
+            isLightGraphic
+              ? 'border-white/90 bg-white/58 text-zinc-950 shadow-[0_12px_36px_rgba(15,23,42,0.12),inset_0_1px_1px_rgba(255,255,255,0.95)]'
+              : 'border-white/22 bg-white/[0.11] text-white shadow-[0_14px_40px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.28)]',
+          ]"
+        >
+          <button
+            v-if="hasAnyLyrics"
+            type="button"
+            class="min-w-0 flex-1 text-left transition-opacity hover:opacity-90"
+            @click="handleOverlayClick"
+          >
+            <p class="truncate text-sm font-semibold tracking-tight sm:text-base">
+              {{ overlayCurrentText }}
+            </p>
+            <p
+              v-if="nextSyncedText"
+              class="truncate text-xs opacity-65"
+            >
+              {{ nextSyncedText }}
+            </p>
+          </button>
+
+          <div
+            v-else
+            class="flex min-w-0 flex-1 items-center justify-between gap-2"
+          >
+            <span class="truncate text-xs font-medium opacity-75">
+              {{ lyricsStatus === 'loading' ? $t('player.lyricsLoading') : $t('lyrics.empty') }}
+            </span>
+            <button
+              type="button"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+              :disabled="isGenerating"
+              @click="handleOverlayGenerate"
+            >
+              <Spinner
+                v-if="isGenerating"
+                class="size-3"
+              />
+              <IconWand
+                v-else
+                class="size-3"
+              />
+              <span>{{ $t("lyrics.generateLyric") }}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Existing Audiogram Fullscreen Lyrics View -->
@@ -470,7 +629,7 @@ const toggleLike = () => {
         v-else
         class="relative z-10 flex min-h-0 flex-1"
       >
-        <div class="flex w-1/2 shrink-0 items-center justify-center p-8 @container-[size] xl:p-12">
+        <div class="hidden w-1/2 shrink-0 items-center justify-center p-8 @container-[size] md:flex xl:p-12">
           <div class="aspect-square w-[min(100cqw,100cqh)] select-none overflow-hidden rounded-2xl bg-muted shadow-2xl">
             <NuxtImage
               v-slot="{ imgAttrs, isLoaded, src }"
@@ -493,45 +652,88 @@ const toggleLike = () => {
         </div>
         <Scrollable class="min-h-0 min-w-0 flex-1">
           <div class="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-6 pb-12 pt-4 xl:px-10">
+            <div
+              v-if="track"
+              class="mb-6 flex flex-wrap items-center justify-center gap-2"
+            >
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-white/20 disabled:pointer-events-none disabled:opacity-50"
+                :disabled="isPending"
+                @click="handleOverlayGenerate"
+              >
+                <Spinner
+                  v-if="isGenerating"
+                  class="size-3.5"
+                />
+                <IconWand
+                  v-else
+                  class="size-3.5"
+                />
+                <span>{{ $t("lyrics.generateLyric") }}</span>
+              </button>
+
+              <button
+                v-if="libraryTrack"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-white/20 disabled:pointer-events-none disabled:opacity-50"
+                :disabled="isPending"
+                @click="attachFile(libraryTrack)"
+              >
+                <IconFileUpload class="size-3.5" />
+                <span>{{ $t("lyrics.importLrc") }}</span>
+              </button>
+
+              <button
+                v-if="libraryTrack"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-white/20 disabled:pointer-events-none disabled:opacity-50"
+                :disabled="isPending"
+                @click="findAndApplyCover(libraryTrack)"
+              >
+                <Spinner
+                  v-if="isFindingCover"
+                  class="size-3.5"
+                />
+                <IconPhotoSearch
+                  v-else
+                  class="size-3.5"
+                />
+                <span>{{ $t("lyrics.findCover") }}</span>
+              </button>
+            </div>
+
             <FullscreenLyrics />
           </div>
         </Scrollable>
       </div>
 
-      <!-- Bottom Glassmorphic Mode Switcher (Edge + Center rows) + Volume -->
+      <!-- Bottom Glassmorphic Mode Switcher (6 Categories + Active Category Modes) + Volume -->
       <footer
         v-if="visualizerStore.fullscreenTab === 'graphic'"
         class="relative z-20 flex shrink-0 flex-wrap items-center justify-center gap-3 px-4 pb-5 pt-2 sm:px-8"
       >
         <div
-          class="flex max-w-4xl flex-col items-center gap-1 rounded-2xl border p-1.5 backdrop-blur-2xl backdrop-saturate-150"
-          :class="isLightGraphic
-            ? 'border-white/80 bg-white/50 shadow-[0_12px_36px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.9)]'
-            : 'border-white/18 bg-white/[0.08] shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]'"
+          class="flex max-w-4xl flex-col items-center gap-1.5 rounded-2xl border p-1.5"
+          :class="glassPillClass"
         >
-          <div class="flex flex-wrap items-center justify-center gap-1">
+          <div class="flex flex-wrap items-center justify-center gap-1 border-b border-current/10 pb-1">
             <button
-              v-for="item in edgeModes"
-              :key="item.id"
+              v-for="cat in VISUALIZER_CATEGORIES"
+              :key="cat.id"
               type="button"
-              class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-all"
-              :class="visualizerStore.mode === item.id
-                ? (isLightGraphic ? 'bg-zinc-950 text-white shadow-sm' : 'bg-white text-zinc-950 shadow-sm')
-                : (isLightGraphic ? 'text-zinc-800 hover:bg-white/60 hover:text-zinc-950' : 'text-white/85 hover:bg-white/12 hover:text-white')"
-              @click="visualizerStore.setMode(item.id)"
+              class="inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase transition-all"
+              :class="selectedCategory === cat.id
+                ? (isLightGraphic ? 'bg-zinc-900/15 text-zinc-950' : 'bg-white/20 text-white')
+                : (isLightGraphic ? 'text-zinc-600 hover:bg-zinc-900/8 hover:text-zinc-900' : 'text-white/60 hover:bg-white/10 hover:text-white/90')"
+              @click="selectedCategory = cat.id"
             >
-              <span
-                class="size-2 shrink-0 rounded-full"
-                :style="{
-                  background: `linear-gradient(135deg, ${item.previewColors[0]}, ${item.previewColors[1]})`,
-                }"
-              />
-              <span>{{ $t(item.labelKey) }}</span>
+              {{ $t(cat.labelKey) }}
             </button>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-1">
             <button
-              v-for="item in centerModes"
+              v-for="item in filteredModes"
               :key="item.id"
               type="button"
               class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-all"
@@ -552,10 +754,8 @@ const toggleLike = () => {
         </div>
 
         <div
-          class="rounded-full border p-1 backdrop-blur-2xl backdrop-saturate-150"
-          :class="isLightGraphic
-            ? 'border-white/80 bg-white/50 text-zinc-900 shadow-[0_12px_36px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.9)]'
-            : 'border-white/18 bg-white/[0.08] text-white shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]'"
+          class="rounded-full border p-1"
+          :class="glassPillClass"
         >
           <VolumeButton />
         </div>

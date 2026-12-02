@@ -52,6 +52,112 @@
               @add-to-queue="handleAddToQueue"
               @add-tracks="openAddTracksPanel"
             />
+
+            <div
+              v-if="playlist"
+              class="flex flex-wrap items-center gap-2 px-4 pt-1 pb-3 sm:px-6"
+            >
+              <Button
+                variant="subtle"
+                color="neutral"
+                size="sm"
+                :disabled="isToolBusy"
+                @click="openEditDialog"
+              >
+                <IconAdjustmentsHorizontal class="size-4" />
+                {{ $t("playlist.editSettings") }}
+              </Button>
+
+              <Button
+                variant="subtle"
+                color="neutral"
+                size="sm"
+                :disabled="isToolBusy || trackCount < 2"
+                @click="handleDeduplicate"
+              >
+                <IconCopyX class="size-4" />
+                {{ $t("playlist.deduplicate") }}
+              </Button>
+
+              <MenuTrigger as-child>
+                <Button
+                  variant="subtle"
+                  color="neutral"
+                  size="sm"
+                  :disabled="isToolBusy || trackCount < 2"
+                >
+                  <IconArrowsSort class="size-4" />
+                  {{ $t("playlist.sortOrder") }}
+                </Button>
+              </MenuTrigger>
+              <Menu
+                anchor="bottom start"
+                self="top start"
+              >
+                <MenuItem @click="handleSortPermanent('title')">
+                  {{ $t("playlist.sortTitle") }}
+                </MenuItem>
+                <MenuItem @click="handleSortPermanent('artist')">
+                  {{ $t("playlist.sortArtist") }}
+                </MenuItem>
+                <MenuItem @click="handleSortPermanent('duration')">
+                  {{ $t("playlist.sortDuration") }}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem @click="handleSortPermanent('reverse')">
+                  {{ $t("playlist.sortReverse") }}
+                </MenuItem>
+              </Menu>
+
+              <Button
+                variant="subtle"
+                color="neutral"
+                size="sm"
+                :disabled="isToolBusy"
+                @click="handleImportPlaylist"
+              >
+                <IconFileImport class="size-4" />
+                {{ $t("playlist.importPlaylist") }}
+              </Button>
+
+              <MenuTrigger as-child>
+                <Button
+                  variant="subtle"
+                  color="neutral"
+                  size="sm"
+                  :disabled="isToolBusy || trackCount === 0"
+                >
+                  <IconFileExport class="size-4" />
+                  {{ $t("playlist.exportPlaylist") }}
+                </Button>
+              </MenuTrigger>
+              <Menu
+                anchor="bottom start"
+                self="top start"
+              >
+                <MenuItem @click="handleExportM3u8">
+                  {{ $t("playlist.exportM3u8") }}
+                </MenuItem>
+                <MenuItem @click="handleExportJson">
+                  {{ $t("playlist.exportJson") }}
+                </MenuItem>
+              </Menu>
+
+              <Button
+                v-if="platformCaps.hasFs"
+                variant="subtle"
+                color="neutral"
+                size="sm"
+                :disabled="isToolBusy"
+                @click="handleSyncFoldersWorkspace"
+              >
+                <IconRefresh
+                  class="size-4"
+                  :class="{ 'animate-spin': isToolBusy }"
+                />
+                {{ $t("playlist.syncFolders") }}
+              </Button>
+            </div>
           </template>
 
           <template
@@ -129,6 +235,30 @@ import LibrarySortHeader from "@/modules/library/components/LibrarySortHeader.vu
 import TrackExpanded from "@/modules/tracks/components/TrackExpanded.vue";
 import { getLogger } from "@/lib/logger";
 import { formatError } from "@/lib/errors";
+import { toaster } from "@/app/toaster";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { platformCaps } from "@/lib/environment/platformCaps";
+import {
+  deduplicatePlaylistTracks,
+  exportPlaylistAsJson,
+  exportPlaylistAsM3u8,
+  importFileTracksIntoPlaylist,
+  pickPlaylistImportFile,
+  reorderPlaylistByField,
+  type PermanentSortField,
+} from "@/modules/playlist/lib/playlist-tools";
+import { useWatchedFoldersStore } from "@/modules/watched-folders/store/watched-folders.store";
+import {
+  isWorkspacePlaylistSyncEnabled,
+  syncWorkspaceForFolders,
+} from "@/services/import/folder-workspace-sync";
+import IconAdjustmentsHorizontal from "~icons/tabler/adjustments-horizontal";
+import IconArrowsSort from "~icons/tabler/arrows-sort";
+import IconCopyX from "~icons/tabler/copy-x";
+import IconFileExport from "~icons/tabler/file-export";
+import IconFileImport from "~icons/tabler/file-import";
+import IconRefresh from "~icons/tabler/refresh";
 
 const { t } = useI18n();
 const playerStore = usePlayerStore();
@@ -268,6 +398,133 @@ const openEditDialog = () => {
     }
   }).catch(() => undefined);
 };
+
+const watchedFoldersStore = useWatchedFoldersStore();
+const isToolBusy = ref(false);
+
+const syncFoldersInBackground = () => {
+  if (!platformCaps.hasFs || !isWorkspacePlaylistSyncEnabled()) return;
+  if (watchedFoldersStore.folders.length === 0) return;
+  syncWorkspaceForFolders(watchedFoldersStore.folders).catch(() => undefined);
+};
+
+async function handleDeduplicate() {
+  if (!playlist.value || isToolBusy.value) return;
+  isToolBusy.value = true;
+  try {
+    const removed = await deduplicatePlaylistTracks(playlist.value.id);
+    if (removed > 0) {
+      refetch();
+      syncFoldersInBackground();
+      toaster.add({ title: t("playlist.deduplicateDone", { count: removed }), color: "success" });
+    }
+    else {
+      toaster.add({ title: t("playlist.deduplicateNone"), color: "neutral" });
+    }
+  }
+  catch (err) {
+    reportError(err, { title: t("playlist.updateFailed"), scope: "Playlist" });
+  }
+  finally {
+    isToolBusy.value = false;
+  }
+}
+
+async function handleSortPermanent(field: PermanentSortField) {
+  if (!playlist.value || isToolBusy.value) return;
+  isToolBusy.value = true;
+  try {
+    const changed = await reorderPlaylistByField(playlist.value.id, field);
+    if (changed) {
+      sortKey.value = null;
+      refetch();
+      syncFoldersInBackground();
+      toaster.add({ title: t("playlist.sortApplied"), color: "success" });
+    }
+  }
+  catch (err) {
+    reportError(err, { title: t("playlist.updateFailed"), scope: "Playlist" });
+  }
+  finally {
+    isToolBusy.value = false;
+  }
+}
+
+async function handleExportM3u8() {
+  if (!playlist.value || isToolBusy.value) return;
+  isToolBusy.value = true;
+  try {
+    const all = await loadAllTracks();
+    exportPlaylistAsM3u8(playlist.value, all);
+  }
+  catch (err) {
+    reportError(err, { title: t("playlist.updateFailed"), scope: "Playlist" });
+  }
+  finally {
+    isToolBusy.value = false;
+  }
+}
+
+async function handleExportJson() {
+  if (!playlist.value || isToolBusy.value) return;
+  isToolBusy.value = true;
+  try {
+    const all = await loadAllTracks();
+    exportPlaylistAsJson(playlist.value, all);
+  }
+  catch (err) {
+    reportError(err, { title: t("playlist.updateFailed"), scope: "Playlist" });
+  }
+  finally {
+    isToolBusy.value = false;
+  }
+}
+
+async function handleImportPlaylist() {
+  if (!playlist.value || isToolBusy.value) return;
+  isToolBusy.value = true;
+  try {
+    const file = await pickPlaylistImportFile();
+    if (!file) return;
+    const added = await importFileTracksIntoPlaylist(playlist.value.id, file);
+    if (added > 0) {
+      refetch();
+      syncFoldersInBackground();
+      toaster.add({ title: t("playlist.importDone", { count: added }), color: "success" });
+    }
+    else {
+      toaster.add({ title: t("playlist.importNone"), color: "neutral" });
+    }
+  }
+  catch (err) {
+    reportError(err, { title: t("playlist.addTrackFailed"), scope: "Playlist" });
+  }
+  finally {
+    isToolBusy.value = false;
+  }
+}
+
+async function handleSyncFoldersWorkspace() {
+  if (!platformCaps.hasFs || isToolBusy.value) return;
+  isToolBusy.value = true;
+  try {
+    const res = await syncWorkspaceForFolders(watchedFoldersStore.folders);
+    refetch();
+    toaster.add({
+      title: t("playlist.syncFoldersDone", {
+        exported: res.exportedPlaylists,
+        imported: res.importedPlaylists,
+      }),
+      color: "success",
+    });
+  }
+  catch (err) {
+    reportError(err, { title: t("watchedFolders.workspaceSyncFailed"), scope: "WorkspaceSync" });
+  }
+  finally {
+    isToolBusy.value = false;
+  }
+}
 
 const scrollableRef = useTemplateRef("scrollableRef");
 // Declared after the page state it reads: the hook evaluates `ready`

@@ -38,7 +38,7 @@
 
     <p
       v-else
-      class="text-center text-lg text-muted-foreground"
+      class="pt-4 text-center text-lg text-muted-foreground sm:text-xl"
     >
       {{ $t("lyrics.empty") }}
     </p>

@@ -5,7 +5,7 @@ import NuxtImage from "@/components/ui/image/NuxtImage.vue";
 import { tintedSurface } from "@/lib/color/tinted-surface";
 import AudioVisualizerCanvas from "@/modules/player/components/visualizer/AudioVisualizerCanvas.vue";
 import { useCurrentTrackCover } from "@/modules/player/composables/useCurrentTrackCover";
-import { VISUALIZER_MODES, type VisualizerModeId } from "@/modules/player/lib/visualizer-modes";
+import { VISUALIZER_CATEGORIES, VISUALIZER_MODES, type VisualizerModeId } from "@/modules/player/lib/visualizer-modes";
 import { usePlayerStore } from "@/modules/player/store/player.store";
 import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import IconMaximize from "~icons/tabler/arrows-maximize";
@@ -19,8 +19,10 @@ const playerStore = usePlayerStore();
 const visualizerStore = useVisualizerStore();
 const { coverUrl } = useCurrentTrackCover();
 
-const edgeModes = VISUALIZER_MODES.filter(item => item.category === "edge");
-const centerModes = VISUALIZER_MODES.filter(item => item.category === "center");
+const categoryGroups = VISUALIZER_CATEGORIES.map(category => ({
+  ...category,
+  modes: VISUALIZER_MODES.filter(item => item.category === category.id),
+}));
 const surface = computed(() => tintedSurface(props.coverColor));
 const activeMode = computed(() => visualizerStore.mode);
 const isLightTheme = computed(() => visualizerStore.theme === "light");
@@ -49,15 +51,35 @@ const openFullscreen = () => {
           {{ $t("player.graphicMode") }}
         </h3>
       </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="-mr-1.5 h-7 gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
-        @click="openFullscreen"
-      >
-        <IconMaximize class="size-3.5" />
-        <span>{{ $t("player.fullscreen") }}</span>
-      </Button>
+      <div class="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-7 rounded-lg px-2 text-xs font-medium"
+          :class="visualizerStore.showLyricsOverlay ? 'text-primary' : 'text-muted-foreground'"
+          @click="visualizerStore.toggleLyricsOverlay()"
+        >
+          {{ $t("player.lyricsOverlay") }}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-7 rounded-lg px-2 text-xs font-medium"
+          :class="visualizerStore.classicMode ? 'text-primary' : 'text-muted-foreground'"
+          @click="visualizerStore.toggleClassicMode()"
+        >
+          {{ $t("player.classicMode") }}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="-mr-1.5 h-7 gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+          @click="openFullscreen"
+        >
+          <IconMaximize class="size-3.5" />
+          <span>{{ $t("player.fullscreen") }}</span>
+        </Button>
+      </div>
     </div>
 
     <!-- Clickable live rhythm-reactive preview stage with blurred album artwork backdrop -->
@@ -70,7 +92,7 @@ const openFullscreen = () => {
       @click="openFullscreen"
     >
       <div
-        v-if="coverUrl"
+        v-if="coverUrl && !visualizerStore.classicMode"
         class="pointer-events-none absolute inset-0 overflow-hidden"
       >
         <NuxtImage
@@ -126,49 +148,41 @@ const openFullscreen = () => {
       </div>
     </button>
 
-    <!-- Rhythm-synced graphic style selector (Edge/Perimeter modes first, then Center modes) -->
-    <div class="mt-2.5 grid grid-cols-2 gap-1.5">
-      <button
-        v-for="item in edgeModes"
-        :key="item.id"
-        type="button"
-        class="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        :class="activeMode === item.id
-          ? 'border-primary/60 bg-primary/15 text-foreground'
-          : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground'"
-        @click="selectMode(item.id)"
+    <!-- Rhythm-synced graphic style selector (Modern, Casual, Complex, Edge, Center, Lyric) -->
+    <div class="mt-3 space-y-2.5">
+      <div
+        v-for="group in categoryGroups"
+        :key="group.id"
       >
-        <span
-          class="size-2 shrink-0 rounded-full"
-          :style="{
-            background: `linear-gradient(135deg, ${item.previewColors[0]}, ${item.previewColors[1]})`,
-          }"
-        />
-        <span class="truncate">{{ $t(item.labelKey) }}</span>
-      </button>
-    </div>
-
-    <div class="my-2 h-px w-full bg-border/50" />
-
-    <div class="grid grid-cols-2 gap-1.5">
-      <button
-        v-for="item in centerModes"
-        :key="item.id"
-        type="button"
-        class="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        :class="activeMode === item.id
-          ? 'border-primary/60 bg-primary/15 text-foreground'
-          : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground'"
-        @click="selectMode(item.id)"
-      >
-        <span
-          class="size-2 shrink-0 rounded-full"
-          :style="{
-            background: `linear-gradient(135deg, ${item.previewColors[0]}, ${item.previewColors[1]})`,
-          }"
-        />
-        <span class="truncate">{{ $t(item.labelKey) }}</span>
-      </button>
+        <div class="mb-1 flex items-center justify-between px-0.5">
+          <span class="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+            {{ $t(group.labelKey) }}
+          </span>
+        </div>
+        <div
+          class="grid gap-1.5"
+          :class="group.modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'"
+        >
+          <button
+            v-for="item in group.modes"
+            :key="item.id"
+            type="button"
+            class="flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            :class="activeMode === item.id
+              ? 'border-primary/60 bg-primary/15 text-foreground'
+              : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground'"
+            @click="selectMode(item.id)"
+          >
+            <span
+              class="size-2 shrink-0 rounded-full"
+              :style="{
+                background: `linear-gradient(135deg, ${item.previewColors[0]}, ${item.previewColors[1]})`,
+              }"
+            />
+            <span class="truncate">{{ $t(item.labelKey) }}</span>
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 </template>

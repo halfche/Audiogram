@@ -23,6 +23,8 @@ import {
 } from "./track-cascade";
 import type { PlaylistPageData } from "./types";
 import { deleteOwnedFiles } from "@/services/track-files";
+import { normalizePath } from "@/lib/files/filterFiles";
+import { parseM3uLines, type WorkspaceManifest } from "@/services/import/folder-workspace-sync";
 
 /** The playlist row under an id, or null — a miss is an answer, not an error. */
 export async function getPlaylistLibraryRow(playlistId: PlaylistId): Promise<PlaylistEntity | null> {
@@ -254,4 +256,138 @@ export async function addTracksToPlaylistAndSync(
 ) {
   await playlistRepository.addTracks(playlistId, tracks.map(track => track.id));
   return getPlaylistByIdOrThrow(playlistId);
+}
+
+export type PermanentSortField = "title" | "artist" | "duration" | "reverse";
+
+export async function deduplicatePlaylistTracksInDb(playlistId: PlaylistId): Promise<number> {
+  const playlist = await playlistRepository.findById(playlistId);
+  if (!playlist || playlist.trackIds.length < 2) return 0;
+
+  const tracks = await trackRepository.findByIds(playlist.trackIds);
+  const trackMap = new Map(tracks.map(t => [t.id, t]));
+
+  const seenIds = new Set<TrackId>();
+  const seenSignatures = new Set<string>();
+  const uniqueIds: TrackId[] = [];
+
+  for (const id of playlist.trackIds) {
+    if (seenIds.has(id)) continue;
+    const entity = trackMap.get(id);
+    if (entity) {
+      const sig = `${entity.title.trim().toLowerCase()}::${entity.artistName.trim().toLowerCase()}::${Math.round(entity.duration)}`;
+      if (seenSignatures.has(sig)) continue;
+      seenSignatures.add(sig);
+    }
+    seenIds.add(id);
+    uniqueIds.push(id);
+  }
+
+  const removedCount = playlist.trackIds.length - uniqueIds.length;
+  if (removedCount > 0) {
+    await playlistRepository.reorderTracks(playlistId, uniqueIds);
+  }
+  return removedCount;
+}
+
+export async function reorderPlaylistByFieldInDb(
+  playlistId: PlaylistId,
+  field: PermanentSortField,
+): Promise<boolean> {
+  const playlist = await playlistRepository.findById(playlistId);
+  if (!playlist || playlist.trackIds.length < 2) return false;
+
+  if (field === "reverse") {
+    await playlistRepository.reorderTracks(playlistId, [...playlist.trackIds].reverse());
+    return true;
+  }
+
+  const tracks = await trackRepository.findByIds(playlist.trackIds);
+  const trackMap = new Map<TrackId, TrackEntity>(tracks.map(t => [t.id, t]));
+
+  const sorted = [...playlist.trackIds].sort((idA, idB) => {
+    const a = trackMap.get(idA);
+    const b = trackMap.get(idB);
+    if (!a || !b) return 0;
+    if (field === "title") return a.title.localeCompare(b.title);
+    if (field === "artist") return a.artistName.localeCompare(b.artistName);
+    return a.duration - b.duration;
+  });
+
+  await playlistRepository.reorderTracks(playlistId, sorted);
+  return true;
+}
+
+interface TrackLookup {
+  allTracks: TrackEntity[];
+  byPath: Map<string, TrackEntity>;
+  byTitleArtist: Map<string, TrackEntity>;
+}
+
+function buildImportLookup(allTracks: TrackEntity[]): TrackLookup {
+  const byPath = new Map<string, TrackEntity>();
+  const byTitleArtist = new Map<string, TrackEntity>();
+  for (const t of allTracks) {
+    if (t.storagePath) byPath.set(normalizePath(t.storagePath), t);
+    byTitleArtist.set(`${t.title.trim().toLowerCase()}::${t.artistName.trim().toLowerCase()}`, t);
+  }
+  return { allTracks, byPath, byTitleArtist };
+}
+
+function collectJsonImportTrackIds(parsed: WorkspaceManifest, lookup: TrackLookup): TrackId[] {
+  const ids: TrackId[] = [];
+  for (const pl of parsed.playlists) {
+    for (const ref of pl.tracks) {
+      const hit = (ref.relativePath ? lookup.byPath.get(normalizePath(ref.relativePath)) : undefined)
+        ?? lookup.byTitleArtist.get(`${ref.title.trim().toLowerCase()}::${ref.artist.trim().toLowerCase()}`);
+      if (hit && !ids.includes(hit.id)) ids.push(hit.id);
+    }
+  }
+  return ids;
+}
+
+function matchM3uItem(
+  item: { pathOrTitle: string; extTitle?: string },
+  lookup: TrackLookup,
+): TrackEntity | undefined {
+  const direct = lookup.byPath.get(item.pathOrTitle);
+  if (direct) return direct;
+
+  const fileName = item.pathOrTitle.split("/").pop()?.toLowerCase();
+  if (fileName) {
+    const byFile = lookup.allTracks.find(t => t.storagePath?.toLowerCase().endsWith(`/${fileName}`));
+    if (byFile) return byFile;
+  }
+
+  if (item.extTitle?.includes(" - ")) {
+    const parts = item.extTitle.split(" - ");
+    const artist = parts[0].trim().toLowerCase();
+    const title = parts.slice(1).join(" - ").trim().toLowerCase();
+    return lookup.byTitleArtist.get(`${title}::${artist}`);
+  }
+  return undefined;
+}
+
+function collectM3uImportTrackIds(text: string, lookup: TrackLookup): TrackId[] {
+  const ids: TrackId[] = [];
+  for (const item of parseM3uLines(text)) {
+    const hit = matchM3uItem(item, lookup);
+    if (hit && !ids.includes(hit.id)) ids.push(hit.id);
+  }
+  return ids;
+}
+
+export async function importFileTracksIntoPlaylistInDb(
+  playlistId: PlaylistId,
+  fileName: string,
+  content: string,
+): Promise<number> {
+  const lookup = buildImportLookup(await trackRepository.findAll());
+  const candidateIds = fileName.toLowerCase().endsWith(".json")
+    ? collectJsonImportTrackIds(JSON.parse(content) as WorkspaceManifest, lookup)
+    : collectM3uImportTrackIds(content, lookup);
+
+  if (candidateIds.length === 0) return 0;
+  const added = await playlistRepository.addTracks(playlistId, candidateIds);
+  return added.length;
 }

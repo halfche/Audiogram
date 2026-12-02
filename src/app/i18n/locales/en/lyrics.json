@@ -61,5 +61,17 @@
   "deleteFailed": "Couldn't delete lyrics",
   "restoreFailed": "Couldn't restore lyrics",
   "removeFailed": "Couldn't remove lyrics",
-  "timingSaveFailed": "Couldn't save the timing"
+  "timingSaveFailed": "Couldn't save the timing",
+  "generateLyric": "Generate Lyric",
+  "importLrc": "Import LRC",
+  "findCover": "Find Cover",
+  "generateOrImportHint": "Search LRCLIB online for synced time-coded lyrics, or import an .lrc file from your device.",
+  "generateNotFound": "No online lyrics matched this track",
+  "generateFailed": "Couldn't search lyrics online",
+  "generatedSynced": "Time-synced lyrics found and applied",
+  "generatedPlain": "Plain lyrics found and applied",
+  "coverNotFound": "No cover art matched this track online",
+  "coverApplied": "Cover art found and applied",
+  "coverLibraryOnly": "Save this track to your library to attach a cover",
+  "coverSearchFailed": "Couldn't search cover art online"
 }

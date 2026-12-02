@@ -62,16 +62,28 @@
     >
       {{ $t('lyrics.emptyHint') }}
     </p>
-    <Button
+    <div
       v-if="state === 'empty'"
-      variant="solid"
-      color="card"
-      size="sm"
-      class="mt-3"
-      @click="rightPanel.openLyrics()"
+      class="mt-3 flex flex-wrap gap-2"
     >
-      {{ $t('lyrics.add') }}
-    </Button>
+      <Button
+        variant="solid"
+        color="card"
+        size="sm"
+        :disabled="isGenerating"
+        @click="handleGenerate"
+      >
+        <IconWand class="size-3.5" />
+        {{ $t('lyrics.generateLyric') }}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        @click="rightPanel.openLyrics()"
+      >
+        {{ $t('lyrics.add') }}
+      </Button>
+    </div>
     <Button
       v-else
       variant="solid"
@@ -93,8 +105,10 @@ import { tintedSurface } from "@/lib/color/tinted-surface";
 import { clamp } from "@/lib/math";
 import { useAttachCurrentTrackLyrics } from "@/modules/player/composables/useAttachCurrentTrackLyrics";
 import { useCurrentLyrics } from "@/modules/player/composables/useCurrentLyrics";
+import { useLyricsActions } from "@/modules/player/composables/useLyricsActions";
 import { useLyricsStore } from "@/modules/player/store/lyrics.store";
 import { useRightPanelStore } from "@/modules/right-panel/store/right-panel.store";
+import IconWand from "~icons/tabler/wand";
 
 const props = defineProps<{
   coverColor: string;
@@ -107,6 +121,12 @@ const lyricsStore = useLyricsStore();
 const rightPanel = useRightPanelStore();
 const { track, kind, lines, plainLines, status, activeLineIndex } = useCurrentLyrics();
 const { attachableTrack } = useAttachCurrentTrackLyrics();
+const { generateLyrics, isGenerating } = useLyricsActions();
+
+const handleGenerate = () => {
+  if (!track.value) return;
+  generateLyrics(track.value).catch(() => {});
+};
 
 const surface = computed(() => tintedSurface(props.coverColor));
 

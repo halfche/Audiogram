@@ -30,6 +30,10 @@ const targets = [
     file: "src-tauri/Cargo.lock",
     pattern: /(\nname = "audiogram"\r?\nversion = ")([^"]+)(")/,
   },
+  {
+    file: "packaging/arch/PKGBUILD",
+    pattern: /(\npkgver=)([^\r\n]+)/,
+  },
 ];
 
 const fail = (message) => {

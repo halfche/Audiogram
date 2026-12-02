@@ -614,3 +614,14 @@ export async function deleteTrackAndSync(track: Track) {
   const deleted = await deleteTracksAndSync([track.id]);
   if (deleted === 0) throw new DbError("NOT_FOUND", "Track not found");
 }
+
+export async function applyCoverBlobToTrack(track: Track, blob: Blob): Promise<void> {
+  if (track.albumId) {
+    const stored = await coverRepository.upsertAlbumCover(track.albumId, blob);
+    updateCoverCache("album", track.albumId, stored);
+  }
+  else {
+    const stored = await coverRepository.upsertOwnerCover("track", track.id, blob);
+    updateCoverCache("track", track.id, stored);
+  }
+}

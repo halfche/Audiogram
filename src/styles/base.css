@@ -64,3 +64,13 @@ img,
 video {
   -webkit-user-drag: none;
 }
+
+/* Classic lightweight mode: strips expensive backdrop blurs and heavy glow filters */
+:root.classic-mode [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root.classic-mode .classic-no-blur {
+  filter: none !important;
+}

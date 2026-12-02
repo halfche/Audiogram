@@ -161,6 +161,8 @@
     "contrastDescription": "Brighter text and borders",
     "visualizerTheme": "Light visualizer theme",
     "visualizerThemeDescription": "Switch graphic visualizer and fullscreen backdrop between dark and light themes",
+    "classicMode": "Classic lightweight mode",
+    "classicModeDescription": "Disables blur backdrops, glass animations, and lowers visualizer frame rate for maximum battery and CPU efficiency",
     "contrastModes": {
       "system": "System",
       "off": "Off",

@@ -41,6 +41,14 @@
               <IconClock class="size-5.5" />
               {{ $t('lyrics.adjustTiming') }}
             </MenuItem>
+            <MenuItem @click="generateFromMenu">
+              <IconWand class="size-5.5" />
+              {{ $t('lyrics.generateLyric') }}
+            </MenuItem>
+            <MenuItem @click="findCoverFromMenu">
+              <IconPhotoSearch class="size-5.5" />
+              {{ $t('lyrics.findCover') }}
+            </MenuItem>
             <MenuItem @click="attachFromMenu">
               <IconFileUpload class="size-5.5" />
               {{ source.type === 'file' ? $t('lyrics.menu.replaceFile') : $t('lyrics.menu.attachFile') }}
@@ -213,7 +221,9 @@ import IconClock from "~icons/tabler/clock";
 import IconDots from "~icons/tabler/dots";
 import IconFileUpload from "~icons/tabler/file-upload";
 import IconPencil from "~icons/tabler/pencil";
+import IconPhotoSearch from "~icons/tabler/photo-search";
 import IconTrash from "~icons/tabler/trash";
+import IconWand from "~icons/tabler/wand";
 import LyricsEditor from "./LyricsEditor.vue";
 import LyricsPanelEmpty from "./LyricsPanelEmpty.vue";
 import LyricsSyncMode from "./LyricsSyncMode.vue";
@@ -235,7 +245,7 @@ const { t } = useI18n();
 const rightPanel = useRightPanelStore();
 const { track, kind, lines, plainLines, status, reason, source, raw, activeLineIndex, seekToLine } = useCurrentLyrics();
 const { attachableTrack } = useAttachCurrentTrackLyrics();
-const { attachFile, deleteLyrics, isPending } = useLyricsActions();
+const { attachFile, generateLyrics, findAndApplyCover, deleteLyrics, isPending } = useLyricsActions();
 const { keyboardInset } = useKeyboardInset();
 const keyboardInsetStyle = computed(() => ({ "--keyboard-inset": `${keyboardInset.value}px` }));
 
@@ -322,6 +332,8 @@ const startSync = withLibraryTrack((target) => {
   enter("sync", target);
 });
 const attachFromMenu = withLibraryTrack(attach);
+const generateFromMenu = withLibraryTrack(target => generateLyrics(target));
+const findCoverFromMenu = withLibraryTrack(target => findAndApplyCover(target));
 const deleteFromMenu = withLibraryTrack(deleteLyrics);
 
 const undoMark = () => {

@@ -29,5 +29,18 @@
   "minutesAgo": "{n} мин назад",
   "hoursAgo": "{n} ч назад",
   "daysAgo": "{n} дн назад",
-  "removeFailed": "Не удалось удалить «{name}»"
+  "removeFailed": "Не удалось удалить «{name}»",
+  "workspaceTitle": "Портативное пространство и автосинхронизация",
+  "workspaceAutoSync": "Автосинхронизация плейлистов в папках",
+  "workspaceAutoSyncDesc": "Автоматически читать и сохранять .audiogram/workspace.json и .m3u8 в отслеживаемых папках при старте и сканировании",
+  "workspaceSyncNow": "Синхронизировать папки сейчас",
+  "workspaceSyncNowDesc": "Сверить плейлисты и треки во всех отслеживаемых папках",
+  "workspaceSyncDone": "Синхронизировано: экспортировано {exported}, импортировано {imported}",
+  "workspaceSyncFailed": "Не удалось синхронизировать пространство",
+  "exportWorkspace": "Экспорт пространства JSON",
+  "exportWorkspaceDesc": "Скачать резервную копию всех плейлистов и связей в audiogram-workspace.json",
+  "exportWorkspaceDone": "Пространство экспортировано",
+  "importWorkspace": "Восстановить из JSON",
+  "importWorkspaceDesc": "Импортировать плейлисты и треки из файла audiogram-workspace.json",
+  "importWorkspaceDone": "Восстановлено плейлистов: {playlists} (треков: {tracks})"
 }

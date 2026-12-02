@@ -161,6 +161,15 @@ export function useWatchedFolders() {
     for (const folder of store.folders) {
       await scanFolder(folder);
     }
+    try {
+      const { isWorkspacePlaylistSyncEnabled, syncWorkspaceForFolders } = await import("@/services/import/folder-workspace-sync");
+      if (isWorkspacePlaylistSyncEnabled()) {
+        await syncWorkspaceForFolders(store.folders);
+      }
+    }
+    catch {
+      // Never block folder scanning when workspace sync is unavailable (e.g. isolated unit tests)
+    }
   }
 
   async function startFolderWatcher(folder: WatchedFolder) {
@@ -276,6 +285,17 @@ export function useWatchedFolders() {
 
     if (autoScanOnStartup.value) {
       await scanAllFolders();
+    }
+    else {
+      try {
+        const { isWorkspacePlaylistSyncEnabled, syncWorkspaceForFolders } = await import("@/services/import/folder-workspace-sync");
+        if (isWorkspacePlaylistSyncEnabled()) {
+          await syncWorkspaceForFolders(store.folders);
+        }
+      }
+      catch {
+        // Ignore isolated environment without FS/DB
+      }
     }
 
     for (const folder of store.folders) {

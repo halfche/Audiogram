@@ -92,6 +92,24 @@
           />
         </ItemActions>
       </Item>
+
+      <Item
+        class="cursor-pointer"
+        @click="visualizerStore.toggleClassicMode()"
+      >
+        <ItemContent>
+          <ItemTitle>{{ $t("settings.appearance.classicMode") }}</ItemTitle>
+          <ItemDescription>{{ $t("settings.appearance.classicModeDescription") }}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <Switch
+            :model-value="visualizerStore.classicMode"
+            :aria-label="$t('settings.appearance.classicMode')"
+            @click.stop
+            @update:model-value="visualizerStore.setClassicMode"
+          />
+        </ItemActions>
+      </Item>
     </SettingsGroup>
 
     <SettingsGroup>

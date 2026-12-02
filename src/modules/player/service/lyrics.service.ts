@@ -144,5 +144,175 @@ const findLrcLibLyrics = async (title: string, artist: string): Promise<Result<L
   return err({ type: "NOT_FOUND" });
 };
 
+export interface GeneratedLyricsResult extends LrcLibLyrics {
+  matchedTitle: string;
+  matchedArtist: string;
+  isSynced: boolean;
+}
+
+export interface GenerateLyricsInput {
+  title?: string;
+  artist?: string;
+  albumName?: string;
+  duration?: number;
+}
+
+interface LrclibSearchCandidate extends LrclibTrack {
+  trackName?: string;
+  albumName?: string;
+  duration?: number;
+}
+
+const UNKNOWN_ARTIST_TOKENS = new Set(["unknown", "unknown artist", "неизвестен", "неизвестный исполнитель", "artist"]);
+
+export function parseTrackSearchHints(input: GenerateLyricsInput): { title: string; artist: string } {
+  const rawTitle = (input.title ?? "")
+    .replace(/\.(?:mp3|flac|m4a|wav|ogg|opus|aac|alac|wma|aiff|ape)$/i, "")
+    .replace(/^\d{1,3}[\s._-]+(?=[a-z\u0400-\u04FF\u0600-\u06FF])/i, "")
+    .replace(/_/g, " ")
+    .trim();
+
+  const rawArtist = (input.artist ?? "").trim();
+  const hasRealArtist = rawArtist.length > 0 && !UNKNOWN_ARTIST_TOKENS.has(rawArtist.toLowerCase());
+
+  if (!hasRealArtist && rawTitle.includes(" - ")) {
+    const parts = rawTitle.split(" - ");
+    if (parts.length >= 2) {
+      const guessedArtist = parts[0].trim();
+      const guessedTitle = cleanTitle(parts.slice(1).join(" - ").trim());
+      if (guessedArtist && guessedTitle) {
+        return { title: guessedTitle, artist: guessedArtist };
+      }
+    }
+  }
+
+  return {
+    title: cleanTitle(rawTitle || input.title || ""),
+    artist: hasRealArtist ? rawArtist : "",
+  };
+}
+
+function scoreCandidate(
+  candidate: LrclibSearchCandidate,
+  title: string,
+  artist: string,
+  duration?: number,
+): { parsed: LrcLibLyrics; score: number; isSynced: boolean } | null {
+  const synced = usableLyrics(candidate.syncedLyrics);
+  const plain = synced ? null : usableLyrics(candidate.plainLyrics);
+  const parsed = synced ?? plain;
+  if (!parsed) return null;
+
+  let score = synced ? 1000 : 100;
+  const candArtist = candidate.artistName.toLowerCase();
+  const candTitle = (candidate.trackName ?? "").toLowerCase();
+  const targetTitle = title.toLowerCase();
+  const targetArtist = artist.toLowerCase();
+
+  if (targetTitle && candTitle.includes(targetTitle)) score += 160;
+  if (targetArtist && candArtist.includes(targetArtist)) score += 180;
+  if (duration && candidate.duration) {
+    const diff = Math.abs(candidate.duration - duration);
+    if (diff <= 3) score += 220;
+    else if (diff <= 8) score += 110;
+    else if (diff > 25) score -= 120;
+  }
+
+  return { parsed, score, isSynced: Boolean(synced) };
+}
+
+interface CandidateMatch {
+  candidate: LrclibSearchCandidate;
+  parsed: LrcLibLyrics;
+  score: number;
+  isSynced: boolean;
+}
+
+async function queryExactLyrics(
+  title: string,
+  artist: string,
+  duration?: number,
+): Promise<{ result?: GeneratedLyricsResult; networkError?: LyricsError }> {
+  const durationQuery = duration && duration > 0 ? `&duration=${Math.round(duration)}` : "";
+  const exactUrl = `${LRCLIB_BASE}/get?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}${durationQuery}`;
+  const exact = await fetchJson<LrclibSearchCandidate>(exactUrl);
+
+  if (exact.isErr()) {
+    return exact.error.type === "NETWORK" ? { networkError: exact.error } : {};
+  }
+
+  const synced = usableLyrics(exact.value.syncedLyrics);
+  if (!synced) return {};
+
+  return {
+    result: {
+      ...synced,
+      matchedTitle: exact.value.trackName || title,
+      matchedArtist: exact.value.artistName || artist,
+      isSynced: true,
+    },
+  };
+}
+
+async function searchBestLyricsCandidate(
+  query: string,
+  title: string,
+  artist: string,
+  duration?: number,
+): Promise<{ best: CandidateMatch | null; networkError?: LyricsError }> {
+  const searchRes = await fetchJson<LrclibSearchCandidate[]>(`${LRCLIB_BASE}/search?q=${encodeURIComponent(query)}`);
+  if (searchRes.isErr()) {
+    return {
+      best: null,
+      networkError: searchRes.error.type === "NETWORK" ? searchRes.error : undefined,
+    };
+  }
+
+  let best: CandidateMatch | null = null;
+  for (const candidate of searchRes.value) {
+    const evaluated = scoreCandidate(candidate, title, artist, duration);
+    if (evaluated && (!best || evaluated.score > best.score)) {
+      best = { candidate, ...evaluated };
+    }
+  }
+  return { best };
+}
+
+export async function generateSyncedLyricsForTrack(
+  input: GenerateLyricsInput,
+): Promise<Result<GeneratedLyricsResult, LyricsError>> {
+  const { title, artist } = parseTrackSearchHints(input);
+  if (!title) return err({ type: "NOT_FOUND" });
+
+  let networkFailure: LyricsError | null = null;
+
+  if (artist) {
+    const exact = await queryExactLyrics(title, artist, input.duration);
+    if (exact.result) return ok(exact.result);
+    if (exact.networkError) networkFailure = exact.networkError;
+  }
+
+  const queries = artist ? [`${artist} ${title}`, title] : [title];
+  let best: CandidateMatch | null = null;
+
+  for (const q of queries) {
+    const res = await searchBestLyricsCandidate(q, title, artist, input.duration);
+    if (res.networkError) networkFailure = res.networkError;
+    if (res.best && (!best || res.best.score > best.score)) best = res.best;
+    if (best?.isSynced) break;
+  }
+
+  if (best) {
+    return ok({
+      ...best.parsed,
+      matchedTitle: best.candidate.trackName || title,
+      matchedArtist: best.candidate.artistName || artist,
+      isSynced: best.isSynced,
+    });
+  }
+
+  return networkFailure ? err(networkFailure) : err({ type: "NOT_FOUND" });
+}
+
 export const fetchLrcLibLyrics = (title: string, artist: string): ResultAsync<LrcLibLyrics, LyricsError> =>
   new ResultAsync(findLrcLibLyrics(cleanTitle(title), artist));

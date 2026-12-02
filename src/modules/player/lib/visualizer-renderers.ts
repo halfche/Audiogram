@@ -11,6 +11,15 @@ export interface OrbitParticle {
   alpha: number;
 }
 
+export interface VisualizerLyricsContext {
+  currentLine: string;
+  nextLine: string;
+  prevLine: string;
+  lineProgress: number;
+  trackTitle: string;
+  trackArtist: string;
+}
+
 export interface VisualizerRenderContext {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -33,7 +42,9 @@ export interface VisualizerRenderContext {
   dt: number;
   accentHex: string;
   isPlaying: boolean;
+  isLightweight?: boolean;
   particles: OrbitParticle[];
+  lyrics?: VisualizerLyricsContext;
 }
 
 interface RgbColor {
@@ -216,7 +227,41 @@ function drawEdgeLinearGlow(
 // EDGE / PERIMETER VISUALIZERS (anchored strictly around viewport borders/corners)
 // ============================================================================
 
-// E1. PERIMETER AMBILIGHT: Full 4-edge inward Ambilight + contour wave + peak needles
+function drawCornerBrackets(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  color: RgbColor,
+  alpha: number,
+  armLen: number,
+  inset: number,
+): void {
+  ctx.save();
+  ctx.strokeStyle = rgba(color, alpha);
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(inset, inset + armLen);
+  ctx.lineTo(inset, inset);
+  ctx.lineTo(inset + armLen, inset);
+  // Top-right
+  ctx.moveTo(width - inset - armLen, inset);
+  ctx.lineTo(width - inset, inset);
+  ctx.lineTo(width - inset, inset + armLen);
+  // Bottom-right
+  ctx.moveTo(width - inset, height - inset - armLen);
+  ctx.lineTo(width - inset, height - inset);
+  ctx.lineTo(width - inset - armLen, height - inset);
+  // Bottom-left
+  ctx.moveTo(inset + armLen, height - inset);
+  ctx.lineTo(inset, height - inset);
+  ctx.lineTo(inset, height - inset - armLen);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// E1. PERIMETER AMBILIGHT: Full 4-edge inward Ambilight + contour wave + batched luminous needles + corner brackets
 function renderPerimeterAmbilight(rc: VisualizerRenderContext, palette: Palette): void {
   const { ctx, width, height, bass, mid, treble, beat, time, logBands, peakBands } = rc;
   const isFull = rc.variant === "fullscreen";
@@ -230,7 +275,7 @@ function renderPerimeterAmbilight(rc: VisualizerRenderContext, palette: Palette)
   drawEdgeLinearGlow(ctx, width, 0, width - glowDepth, 0, width - glowDepth, 0, glowDepth, height, palette.primary, 0.24 + treble * 0.22);
 
   // Continuous closed inward frequency wave around the entire viewport perimeter
-  const waveCount = isFull ? 160 : 88;
+  const waveCount = isFull ? 144 : 80;
   const wavePts: { x: number; y: number }[] = [];
   const shift = time * 0.04;
   for (let i = 0; i < waveCount; i++) {
@@ -246,41 +291,59 @@ function renderPerimeterAmbilight(rc: VisualizerRenderContext, palette: Palette)
   }
 
   traceClosedSmooth(ctx, wavePts);
-  ctx.strokeStyle = rgba(palette.secondary, 0.52 + beat * 0.32);
-  ctx.lineWidth = isFull ? 2.2 : 1.5;
+  ctx.strokeStyle = rgba(palette.secondary, 0.48 + beat * 0.32);
+  ctx.lineWidth = isFull ? 2.4 : 1.5;
   ctx.stroke();
 
-  // Inward precision equalizer bars + floating peak beads along all 4 edges
-  const barCount = isFull ? 112 : 64;
+  // Batched outer glow stems + crisp inner spectrum needles (zero per-bar gradient churn)
+  const barCount = isFull ? 104 : 60;
+  const peakDots: { x: number; y: number }[] = [];
+  const outerPath = new Path2D();
+  const corePath = new Path2D();
+
   for (let i = 0; i < barCount; i++) {
     const t = i / barCount;
     const mirrorNorm = Math.abs(((t * 4) % 1) * 2 - 1);
     const mag = sampleLogBand(logBands, mirrorNorm);
     const peak = sampleLogBand(peakBands, mirrorNorm);
-    const pos = pointOnPerimeter(t, width, height);
     const len = 4 + Math.pow(mag, 1.05) * maxReach * (0.8 + beat * 0.28);
-    const peakLen = 4 + Math.pow(peak, 1.05) * maxReach * (0.8 + beat * 0.28);
+    const pos = pointOnPerimeter(t, width, height);
 
-    const x2 = pos.x + pos.nx * len;
-    const y2 = pos.y + pos.ny * len;
-    const grad = ctx.createLinearGradient(pos.x, pos.y, x2, y2);
-    grad.addColorStop(0, rgba(palette.primary, 0.92));
-    grad.addColorStop(1, rgba(palette.tertiary, 0.95));
+    outerPath.moveTo(pos.x, pos.y);
+    outerPath.lineTo(pos.x + pos.nx * len, pos.y + pos.ny * len);
 
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = isFull ? 3.2 : 2.1;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+    corePath.moveTo(pos.x, pos.y);
+    corePath.lineTo(pos.x + pos.nx * (len * 0.72), pos.y + pos.ny * (len * 0.72));
 
     if (isFull && peak > 0.08) {
-      ctx.fillStyle = rgba(palette.highlight, 0.8);
-      ctx.beginPath();
-      ctx.arc(pos.x + pos.nx * (peakLen + 5), pos.y + pos.ny * (peakLen + 5), 1.6, 0, Math.PI * 2);
-      ctx.fill();
+      const peakLen = 4 + Math.pow(peak, 1.05) * maxReach * (0.8 + beat * 0.28);
+      peakDots.push({ x: pos.x + pos.nx * (peakLen + 5), y: pos.y + pos.ny * (peakLen + 5) });
     }
+  }
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = rgba(palette.primary, 0.42 + beat * 0.24);
+  ctx.lineWidth = isFull ? 5.2 : 3.2;
+  ctx.stroke(outerPath);
+
+  ctx.strokeStyle = rgba(palette.tertiary, 0.92);
+  ctx.lineWidth = isFull ? 2.1 : 1.4;
+  ctx.stroke(corePath);
+
+  if (peakDots.length > 0) {
+    ctx.fillStyle = rgba(palette.highlight, 0.85);
+    ctx.beginPath();
+    for (const pt of peakDots) {
+      ctx.moveTo(pt.x + 1.8, pt.y);
+      ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+
+  if (isFull) {
+    drawCornerBrackets(ctx, width, height, palette.highlight, 0.28 + beat * 0.35, 22 + beat * 12, 12);
   }
 }
 
@@ -311,7 +374,12 @@ function renderCornerFan(
     ctx.stroke();
   }
 
-  // Corner vector spectrum fan
+  // Corner vector spectrum fan (batched outer glow + crisp inner beam + tip stars)
+  const rayColor = pickCycleColor(palette, cornerIdx);
+  const outerRays = new Path2D();
+  const coreRays = new Path2D();
+  const tipDots: { x: number; y: number }[] = [];
+
   for (let i = 0; i < rays; i++) {
     const frac = i / (rays - 1);
     const angle = startAngle + frac * (Math.PI / 2);
@@ -320,19 +388,33 @@ function renderCornerFan(
     const ex = cx + Math.cos(angle) * len;
     const ey = cy + Math.sin(angle) * len;
 
-    const grad = ctx.createLinearGradient(cx, cy, ex, ey);
-    grad.addColorStop(0, rgba(palette.highlight, 0.72));
-    grad.addColorStop(0.35, rgba(pickCycleColor(palette, cornerIdx), 0.88));
-    grad.addColorStop(1, rgba(palette.tertiary, 0.05));
-
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = isFull ? 2.6 : 1.8;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
+    outerRays.moveTo(cx, cy);
+    outerRays.lineTo(ex, ey);
+    coreRays.moveTo(cx, cy);
+    coreRays.lineTo(cx + Math.cos(angle) * (len * 0.7), cy + Math.sin(angle) * (len * 0.7));
+    if (isFull && band > 0.2) tipDots.push({ x: ex, y: ey });
   }
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = rgba(rayColor, 0.48 + beat * 0.25);
+  ctx.lineWidth = isFull ? 4.4 : 2.8;
+  ctx.stroke(outerRays);
+
+  ctx.strokeStyle = rgba(palette.highlight, 0.82);
+  ctx.lineWidth = isFull ? 1.6 : 1.1;
+  ctx.stroke(coreRays);
+
+  if (tipDots.length > 0) {
+    ctx.fillStyle = rgba(palette.highlight, 0.88);
+    ctx.beginPath();
+    for (const pt of tipDots) {
+      ctx.moveTo(pt.x + 2, pt.y);
+      ctx.arc(pt.x, pt.y, 2, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function renderCornerShockwave(rc: VisualizerRenderContext, palette: Palette): void {
@@ -757,9 +839,26 @@ function renderHaloPulse(rc: VisualizerRenderContext, palette: Palette): void {
     }
 
     traceClosedSmooth(ctx, pts);
-    ctx.strokeStyle = rgba(pickCycleColor(palette, r), (1 - progress * 0.55) * (0.34 + bandSlice * 0.55 + beat * 0.22));
-    ctx.lineWidth = rc.variant === "fullscreen" ? 2.4 - progress * 0.8 : 1.7;
+    ctx.strokeStyle = rgba(pickCycleColor(palette, r), (1 - progress * 0.55) * (0.38 + bandSlice * 0.55 + beat * 0.22));
+    ctx.lineWidth = rc.variant === "fullscreen" ? 2.5 - progress * 0.8 : 1.7;
     ctx.stroke();
+  }
+
+  // Crisp precision inner dial ticks
+  if (rc.variant === "fullscreen") {
+    ctx.save();
+    ctx.strokeStyle = rgba(palette.highlight, 0.3 + beat * 0.28);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let t = 0; t < 24; t++) {
+      const a = (t / 24) * Math.PI * 2 + time * 0.12;
+      const r0 = baseR + 4;
+      const r1 = r0 + (t % 3 === 0 ? 8 : 4);
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -770,55 +869,74 @@ function renderSpectrumCrown(rc: VisualizerRenderContext, palette: Palette): voi
   const minDim = Math.min(width, height);
   const innerR = centerRadius > 0 ? centerRadius + 10 + beat * 8 : minDim * 0.21;
   const maxBarLen = Math.max(24, minDim * 0.46 - innerR);
-  const barCount = rc.variant === "fullscreen" ? 96 : 56;
+  const isFull = rc.variant === "fullscreen";
+  const barCount = isFull ? 96 : 56;
   const half = barCount / 2;
 
   ctx.beginPath();
   ctx.arc(cx, cy, innerR - 4, 0, Math.PI * 2);
-  ctx.strokeStyle = rgba(palette.primary, 0.4 + beat * 0.48);
-  ctx.lineWidth = 2 + bass * 3;
+  ctx.strokeStyle = rgba(palette.primary, 0.45 + beat * 0.45);
+  ctx.lineWidth = 2 + bass * 2.5;
   ctx.stroke();
 
+  if (isFull) {
+    ctx.beginPath();
+    ctx.setLineDash([6, 10]);
+    ctx.arc(cx, cy, innerR - 10, time * 0.25, time * 0.25 + Math.PI * 2);
+    ctx.strokeStyle = rgba(palette.highlight, 0.28 + beat * 0.2);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Batched outer halo stems + bright inner frequency needles (zero loop gradient allocation)
   const rotation = time * 0.12;
+  const outerBars = new Path2D();
+  const coreBars = new Path2D();
+  const peakPts: { x: number; y: number }[] = [];
+
   for (let i = 0; i < barCount; i++) {
     const mirrorIdx = i < half ? i : barCount - 1 - i;
     const binNorm = mirrorIdx / (half - 1);
     const mag = sampleLogBand(logBands, binNorm);
     const peak = sampleLogBand(peakBands, binNorm);
-
     const barLen = 5 + Math.pow(mag, 1.05) * maxBarLen * (0.88 + beat * 0.24);
-    const peakLen = 5 + Math.pow(peak, 1.05) * maxBarLen * (0.88 + beat * 0.24);
-
     const angle = (i / barCount) * Math.PI * 2 - Math.PI / 2 + rotation;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
-    const x1 = cx + cos * innerR;
-    const y1 = cy + sin * innerR;
-    const x2 = cx + cos * (innerR + barLen);
-    const y2 = cy + sin * (innerR + barLen);
 
-    const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-    grad.addColorStop(0, rgba(palette.primary, 0.88));
-    grad.addColorStop(0.65, rgba(palette.secondary, 0.94));
-    grad.addColorStop(1, rgba(palette.tertiary, 0.96));
+    outerBars.moveTo(cx + cos * innerR, cy + sin * innerR);
+    outerBars.lineTo(cx + cos * (innerR + barLen), cy + sin * (innerR + barLen));
 
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = rc.variant === "fullscreen" ? 3.2 : 2.2;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+    coreBars.moveTo(cx + cos * innerR, cy + sin * innerR);
+    coreBars.lineTo(cx + cos * (innerR + barLen * 0.68), cy + sin * (innerR + barLen * 0.68));
 
-    if (rc.variant === "fullscreen" && peak > 0.08) {
-      const px = cx + cos * (innerR + peakLen + 5);
-      const py = cy + sin * (innerR + peakLen + 5);
-      ctx.fillStyle = rgba(palette.highlight, 0.72);
-      ctx.beginPath();
-      ctx.arc(px, py, 1.6, 0, Math.PI * 2);
-      ctx.fill();
+    if (isFull && peak > 0.08) {
+      const peakLen = 5 + Math.pow(peak, 1.05) * maxBarLen * (0.88 + beat * 0.24);
+      peakPts.push({ x: cx + cos * (innerR + peakLen + 5), y: cy + sin * (innerR + peakLen + 5) });
     }
   }
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = rgba(palette.primary, 0.45 + beat * 0.25);
+  ctx.lineWidth = isFull ? 5 : 3.2;
+  ctx.stroke(outerBars);
+
+  ctx.strokeStyle = rgba(palette.tertiary, 0.94);
+  ctx.lineWidth = isFull ? 2.1 : 1.5;
+  ctx.stroke(coreBars);
+
+  if (peakPts.length > 0) {
+    ctx.fillStyle = rgba(palette.highlight, 0.85);
+    ctx.beginPath();
+    for (const pt of peakPts) {
+      ctx.moveTo(pt.x + 1.8, pt.y);
+      ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function getPrismLayerColor(palette: Palette, layer: number): RgbColor {
@@ -929,6 +1047,7 @@ function renderKineticOrbit(rc: VisualizerRenderContext, palette: Palette): void
   const radialSpeed = (0.35 + energy * 1.9 + beat * 2.8) * dt;
   const angularSpeed = (0.14 + mid * 0.65) * dt;
 
+  const trailLen = 0.045 + beat * 0.04;
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     p.radiusNorm += p.speed * radialSpeed;
@@ -937,12 +1056,23 @@ function renderKineticOrbit(rc: VisualizerRenderContext, palette: Palette): void
 
     const bandLevel = sampleLogBand(logBands, (i % 32) / 31);
     const r = minR + p.radiusNorm * (maxR - minR);
+    const prevR = Math.max(minR, r - trailLen * (maxR - minR) * (0.4 + p.speed * 3));
     const x = cx + Math.cos(p.angle) * r;
     const y = cy + Math.sin(p.angle) * r;
     const size = p.size * (0.8 + bandLevel * 0.85 + beat * 0.75 + bass * 0.35);
     const fade = Math.sin(p.radiusNorm * Math.PI);
+    const pColor = pickCycleColor(palette, i);
 
-    ctx.fillStyle = rgba(pickCycleColor(palette, i), p.alpha * fade * (0.5 + energy * 0.55));
+    if (p.radiusNorm > 0.08) {
+      ctx.strokeStyle = rgba(pColor, p.alpha * fade * 0.36);
+      ctx.lineWidth = Math.max(1, size * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(p.angle - 0.03) * prevR, cy + Math.sin(p.angle - 0.03) * prevR);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = rgba(pColor, p.alpha * fade * (0.55 + energy * 0.45));
     ctx.beginPath();
     ctx.arc(x, y, size, 0, Math.PI * 2);
     ctx.fill();
@@ -1156,11 +1286,732 @@ function renderLiquidEclipse(rc: VisualizerRenderContext, palette: Palette): voi
     ctx.fill();
 
     const strokeColor = b === 0 ? palette.highlight : layerColor;
-    const strokeAlpha = b === 0 ? 0.42 + beat * 0.35 : 0.48 + beat * 0.25;
+    const strokeAlpha = b === 0 ? 0.46 + beat * 0.35 : 0.52 + beat * 0.25;
     ctx.strokeStyle = rgba(strokeColor, strokeAlpha);
     ctx.lineWidth = rc.variant === "fullscreen" ? 2.4 - b * 0.4 : 1.6;
     ctx.stroke();
+
+    if (b === 0 && rc.variant === "fullscreen") {
+      ctx.strokeStyle = rgba(palette.tertiary, 0.28 + beat * 0.24);
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
   }
+}
+
+function resolveLyricTokens(rc: VisualizerRenderContext): {
+  activeWords: string[];
+  headline: string;
+  subline: string;
+  progress: number;
+} {
+  const lyricCtx = rc.lyrics;
+  const headline = (lyricCtx ? lyricCtx.currentLine.trim() || lyricCtx.trackTitle.trim() : "")
+    || "AudioGram";
+  const subline = lyricCtx ? lyricCtx.nextLine.trim() || lyricCtx.trackArtist.trim() : "";
+  const activeWords = headline.split(/\s+/).filter(Boolean).slice(0, 12);
+  const progress = lyricCtx ? lyricCtx.lineProgress : ((rc.time * 0.25) % 1);
+  return { activeWords, headline, subline, progress };
+}
+
+function drawLyricOrbitWord(
+  rc: VisualizerRenderContext,
+  palette: Palette,
+  word: string,
+  index: number,
+  count: number,
+  orbitR: number,
+  progress: number,
+  fontBase: number,
+): void {
+  const { ctx, width, height, mid, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const tokenProgress = index / count;
+  const isFocused = Math.abs(progress - tokenProgress) < (1 / count) * 1.15;
+  const angle = (index / count) * Math.PI * 2 - Math.PI / 2 + time * 0.34;
+  const band = sampleLogBand(logBands, (index * 5) / Math.max(1, count * 5));
+  const focusBoost = isFocused ? beat * 14 : 0;
+  const rad = orbitR + 24 + Math.sin(time * 2 + index) * (5 + mid * 8) + focusBoost;
+  const x = cx + Math.cos(angle) * rad;
+  const y = cy + Math.sin(angle) * (rad * 0.86);
+
+  const fontSize = Math.round(fontBase + (isFocused ? 6 + beat * 4 : band * 4));
+  ctx.font = `${isFocused ? 700 : 500} ${fontSize}px system-ui, sans-serif`;
+
+  if (isFocused) {
+    const useGlow = !rc.isLightweight && rc.variant === "fullscreen";
+    ctx.shadowColor = rgba(palette.primary, 0.7);
+    ctx.shadowBlur = useGlow ? 14 + beat * 12 : 0;
+    ctx.fillStyle = rgba(palette.highlight, 0.98);
+  }
+  else {
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = rgba(pickCycleColor(palette, index), 0.72 + band * 0.25);
+  }
+  ctx.fillText(word, x, y);
+}
+
+function renderLyricOrbit(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, centerRadius, bass, mid, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const minDim = Math.min(width, height);
+  const orbitR = centerRadius > 0 ? centerRadius + 46 : minDim * 0.3;
+  const outerR = Math.min(minDim * 0.48, orbitR + 58);
+
+  // Concentric harmonic orbital tracks
+  for (let r = 0; r < 2; r++) {
+    const rad = r === 0 ? orbitR : outerR;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad + beat * (6 + r * 4), 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(r === 0 ? palette.primary : palette.secondary, 0.26 + bass * 0.24);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  // Soft radial frequency notches around inner orbit
+  const notches = 48;
+  for (let i = 0; i < notches; i++) {
+    const a = (i / notches) * Math.PI * 2 + time * 0.2;
+    const band = sampleLogBand(logBands, i / notches);
+    const r0 = orbitR - 8;
+    const r1 = r0 + band * (22 + beat * 16);
+    ctx.strokeStyle = rgba(pickCycleColor(palette, i), 0.35 + band * 0.45);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+
+  const { activeWords, subline, progress } = resolveLyricTokens(rc);
+  const count = Math.max(1, activeWords.length);
+  const isCompact = rc.variant !== "fullscreen";
+  const fontBase = isCompact ? 11 : 17;
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (let i = 0; i < count; i++) {
+    drawLyricOrbitWord(rc, palette, activeWords[i], i, count, orbitR, progress, fontBase);
+  }
+
+  if (subline && !isCompact) {
+    ctx.shadowBlur = 0;
+    ctx.font = "500 13px system-ui, sans-serif";
+    ctx.fillStyle = rgba(palette.highlight, 0.42 + mid * 0.2);
+    ctx.fillText(subline.slice(0, 56), cx, Math.min(height - 96, cy + outerR + 34));
+  }
+  ctx.restore();
+}
+
+function drawHarmonicWaveLane(
+  rc: VisualizerRenderContext,
+  baseY: number,
+  color: RgbColor,
+  dir: number,
+  waveAmp: number,
+  isCompact: boolean,
+): void {
+  const { ctx, width, beat, time, logBands } = rc;
+  const steps = 42;
+  ctx.beginPath();
+  for (let s = 0; s <= steps; s++) {
+    const norm = s / steps;
+    const band = sampleLogBand(logBands, dir > 0 ? norm : 1 - norm);
+    const x = norm * width;
+    const y = baseY + Math.sin(norm * Math.PI * 3.5 + time * (dir > 0 ? 2.1 : -1.8)) * (waveAmp * 0.45 + band * waveAmp);
+    if (s === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = rgba(color, 0.46 + beat * 0.34);
+  ctx.lineWidth = isCompact ? 1.8 : 2.6;
+  ctx.stroke();
+}
+
+function getWaveWordFill(isNow: boolean, passed: boolean, palette: Palette): string {
+  if (isNow) return rgba(palette.highlight, 0.98);
+  if (passed) return rgba(palette.secondary, 0.9);
+  return rgba(palette.highlight, 0.48);
+}
+
+function drawWaveWord(
+  rc: VisualizerRenderContext,
+  palette: Palette,
+  word: string,
+  norm: number,
+  progress: number,
+  x: number,
+  crestY: number,
+  band: number,
+  isCompact: boolean,
+): void {
+  const { ctx, beat } = rc;
+  const isNow = Math.abs(norm - progress) < 0.14;
+  const extraScale = isNow ? 6 + beat * 4 : band * 3;
+  const fontSize = isCompact ? 11 : Math.round(16 + extraScale);
+  const useGlow = !rc.isLightweight && rc.variant === "fullscreen";
+  const glowBlur = isNow ? 14 : 4;
+  ctx.font = `${isNow ? 800 : 600} ${fontSize}px system-ui, sans-serif`;
+  ctx.shadowColor = rgba(palette.primary, isNow ? 0.78 : 0.2);
+  ctx.shadowBlur = useGlow ? glowBlur : 0;
+  ctx.fillStyle = getWaveWordFill(isNow, norm <= progress + 0.08, palette);
+  ctx.fillText(word, x, crestY);
+}
+
+function renderLyricWave(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, mid, beat, time, logBands } = rc;
+  const isCompact = rc.variant !== "fullscreen";
+  const topRibbonY = isCompact ? height * 0.28 : height * 0.16;
+  const bottomRibbonY = isCompact ? height * 0.72 : height * 0.83;
+  const waveAmp = isCompact ? 14 : 26 + bass * 22 + beat * 14;
+
+  drawHarmonicWaveLane(rc, topRibbonY, palette.primary, 1, waveAmp, isCompact);
+  drawHarmonicWaveLane(rc, bottomRibbonY, palette.secondary, -1, waveAmp, isCompact);
+
+  const { activeWords, subline, progress } = resolveLyricTokens(rc);
+  const count = Math.max(1, activeWords.length);
+  const marginX = isCompact ? 24 : Math.max(64, width * 0.12);
+  const usableW = Math.max(80, width - marginX * 2);
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (let i = 0; i < count; i++) {
+    const norm = count === 1 ? 0.5 : i / (count - 1);
+    const band = sampleLogBand(logBands, norm);
+    const crestY = topRibbonY
+      + Math.sin(norm * Math.PI * 3.5 + time * 2.1) * (waveAmp * 0.45 + band * waveAmp)
+      - (isCompact ? 10 : 18);
+    drawWaveWord(rc, palette, activeWords[i], norm, progress, marginX + norm * usableW, crestY, band, isCompact);
+  }
+
+  if (subline && !isCompact) {
+    ctx.shadowBlur = 0;
+    ctx.font = "500 13px system-ui, sans-serif";
+    ctx.fillStyle = rgba(palette.tertiary, 0.55 + mid * 0.25);
+    ctx.fillText(subline.slice(0, 68), width / 2, bottomRibbonY + 18);
+  }
+  ctx.restore();
+}
+
+function drawPrismHexagon(
+  rc: VisualizerRenderContext,
+  radius: number,
+  rot: number,
+  color: RgbColor,
+  lineWidth: number,
+): void {
+  const { ctx, width, height, beat, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const sides = 6;
+
+  ctx.beginPath();
+  for (let s = 0; s <= sides; s++) {
+    const a = (s / sides) * Math.PI * 2 + rot;
+    const band = sampleLogBand(logBands, (s % sides) / sides);
+    const r = radius + band * 14;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (s === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = rgba(color, 0.42 + beat * 0.34);
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}
+
+function renderLyricPrism(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, centerRadius, bass, mid, beat, time } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const minDim = Math.min(width, height);
+  const innerR = centerRadius > 0 ? centerRadius + 24 : minDim * 0.24;
+  const prismR = Math.min(minDim * 0.46, innerR + 54);
+  const isCompact = rc.variant !== "fullscreen";
+
+  drawPrismHexagon(rc, innerR + beat * 10 + bass * 10, time * 0.22, palette.primary, 2);
+  drawPrismHexagon(rc, prismR + beat * 18 + bass * 10, -time * 0.17 + Math.PI / 6, palette.tertiary, 1.5);
+
+  const { headline, subline, progress } = resolveLyricTokens(rc);
+  const yTop = isCompact ? Math.max(22, cy - innerR - 6) : Math.max(82, cy - prismR - 22);
+  const yBottom = isCompact ? Math.min(height - 20, cy + innerR + 10) : Math.min(height - 110, cy + prismR + 24);
+  const text = headline.slice(0, 48);
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const echoOffset = 3 + bass * 7;
+  ctx.font = `700 ${isCompact ? 13 : 22}px system-ui, sans-serif`;
+  ctx.fillStyle = rgba(palette.secondary, 0.26 + beat * 0.22);
+  ctx.fillText(text, cx - echoOffset, yTop - 2);
+  ctx.fillStyle = rgba(palette.tertiary, 0.26 + mid * 0.22);
+  ctx.fillText(text, cx + echoOffset, yTop + 2);
+
+  const textW = Math.min(width - 48, ctx.measureText(text).width);
+  const barY = yTop + (isCompact ? 11 : 17);
+
+  const useGlow = !rc.isLightweight && rc.variant === "fullscreen";
+  ctx.shadowColor = rgba(palette.primary, 0.6);
+  ctx.shadowBlur = useGlow ? 12 + beat * 10 : 0;
+  ctx.fillStyle = rgba(palette.highlight, 0.96);
+  ctx.fillText(text, cx, yTop);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = rgba(palette.highlight, 0.16);
+  ctx.fillRect(cx - textW / 2, barY, textW, 2.5);
+  ctx.fillStyle = rgba(palette.primary, 0.9);
+  ctx.fillRect(cx - textW / 2, barY, textW * Math.max(0.05, Math.min(1, progress)), 2.5);
+
+  if (subline) {
+    ctx.font = `500 ${isCompact ? 10 : 14}px system-ui, sans-serif`;
+    ctx.fillStyle = rgba(palette.highlight, 0.56);
+    ctx.fillText(subline.slice(0, 56), cx, yBottom);
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// MODERN VISUALIZERS (Sleek Spatial, Minimalist & Frosted Digital Geometry)
+// ============================================================================
+
+function renderSpatialEq(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, beat, logBands, peakBands } = rc;
+  const isFull = rc.variant === "fullscreen";
+  const barCount = isFull ? 44 : 28;
+  const marginX = isFull ? Math.max(40, width * 0.08) : 14;
+  const stageW = Math.max(60, width - marginX * 2);
+  const gap = isFull ? 6 : 3;
+  const barW = Math.max(3, (stageW - gap * (barCount - 1)) / barCount);
+  const baseY = isFull ? height * 0.86 : height * 0.78;
+  const maxBarH = isFull ? height * 0.24 : height * 0.46;
+  const half = barCount / 2;
+
+  // Crisp spatial reflection hairline
+  ctx.fillStyle = rgba(palette.highlight, 0.14 + bass * 0.12);
+  ctx.fillRect(marginX, baseY, stageW, 1.5);
+
+  for (let i = 0; i < barCount; i++) {
+    const mirror = Math.abs((i - half + 0.5) / half);
+    const band = sampleLogBand(logBands, mirror);
+    const peak = sampleLogBand(peakBands, mirror);
+    const h = Math.max(6, Math.pow(band, 0.92) * maxBarH * (0.85 + beat * 0.28));
+    const peakY = baseY - Math.max(8, Math.pow(peak, 0.92) * maxBarH * (0.85 + beat * 0.28)) - 5;
+    const x = marginX + i * (barW + gap);
+    const radius = Math.min(barW / 2, 5);
+    const color = pickCycleColor(palette, i);
+
+    ctx.fillStyle = rgba(color, 0.82);
+    ctx.beginPath();
+    ctx.roundRect(x, baseY - h, barW, h, radius);
+    ctx.fill();
+
+    // Soft downward spatial reflection
+    ctx.fillStyle = rgba(color, 0.16);
+    ctx.beginPath();
+    ctx.roundRect(x, baseY + 3, barW, Math.min(28, h * 0.28), radius);
+    ctx.fill();
+
+    // Floating peak cap
+    if (isFull && peak > 0.06) {
+      ctx.fillStyle = rgba(palette.highlight, 0.9);
+      ctx.beginPath();
+      ctx.roundRect(x, peakY, barW, 2.5, 1.25);
+      ctx.fill();
+    }
+  }
+}
+
+function renderGlassMorph(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, centerRadius, bass, mid, treble, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const minDim = Math.min(width, height);
+  const baseHalf = centerRadius > 0 ? centerRadius + 20 : minDim * 0.22;
+  const cards = rc.variant === "fullscreen" ? 5 : 3;
+
+  for (let c = cards - 1; c >= 0; c--) {
+    const band = sampleLogBand(logBands, c / Math.max(1, cards - 1));
+    const scale = baseHalf + c * (minDim * 0.048) + band * (16 + beat * 16) + bass * 8;
+    const w = scale * 2.15;
+    const h = scale * 1.68;
+    const corner = Math.max(18, scale * 0.28);
+    const angle = Math.sin(time * (0.4 + c * 0.09) + c * 0.8) * (0.06 + mid * 0.07 + treble * 0.04);
+    const color = pickCycleColor(palette, c);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, corner);
+    ctx.fillStyle = rgba(color, 0.045 + band * 0.055);
+    ctx.fill();
+
+    ctx.strokeStyle = rgba(c === 0 ? palette.highlight : color, 0.34 + band * 0.42 + beat * 0.2);
+    ctx.lineWidth = c === 0 ? 2 : 1.4;
+    ctx.stroke();
+
+    // Specular corner highlight arc on top-left corner
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 + corner * 0.3, -h / 2);
+    ctx.lineTo(-w / 2 + w * 0.32, -h / 2);
+    ctx.strokeStyle = rgba(palette.highlight, 0.5 + beat * 0.3);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function renderPulseRadar(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, centerRadius, bass, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const minDim = Math.min(width, height);
+  const innerR = centerRadius > 0 ? centerRadius + 10 : minDim * 0.12;
+  const outerR = minDim * 0.46;
+  const sweepAngle = time * (0.85 + bass * 0.4);
+
+  // Concentric range circles
+  const rings = 4;
+  ctx.strokeStyle = rgba(palette.primary, 0.22 + beat * 0.14);
+  ctx.lineWidth = 1.2;
+  for (let r = 1; r <= rings; r++) {
+    const rad = innerR + ((outerR - innerR) * r) / rings;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Sweeping radar cone
+  const coneSpan = 0.55;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, outerR, sweepAngle - coneSpan, sweepAngle);
+  ctx.closePath();
+  const coneGrad = ctx.createRadialGradient(cx, cy, innerR * 0.5, cx, cy, outerR);
+  coneGrad.addColorStop(0, rgba(palette.primary, 0.04));
+  coneGrad.addColorStop(1, rgba(palette.secondary, 0.24 + beat * 0.16));
+  ctx.fillStyle = coneGrad;
+  ctx.fill();
+
+  // Leading radar laser needle
+  ctx.beginPath();
+  ctx.moveTo(cx + Math.cos(sweepAngle) * innerR, cy + Math.sin(sweepAngle) * innerR);
+  ctx.lineTo(cx + Math.cos(sweepAngle) * outerR, cy + Math.sin(sweepAngle) * outerR);
+  ctx.strokeStyle = rgba(palette.highlight, 0.72 + beat * 0.25);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Polar frequency blips illuminating near sweep beam
+  const blips = rc.variant === "fullscreen" ? 32 : 20;
+  for (let i = 0; i < blips; i++) {
+    const norm = i / blips;
+    const a = norm * Math.PI * 2;
+    const band = sampleLogBand(logBands, norm);
+    const delta = ((sweepAngle - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const trailFade = Math.max(0.18, 1 - delta / (Math.PI * 1.6));
+    const r = innerR + (outerR - innerR) * (0.2 + band * 0.75);
+    const bx = cx + Math.cos(a) * r;
+    const by = cy + Math.sin(a) * r;
+
+    ctx.fillStyle = rgba(pickCycleColor(palette, i), trailFade * (0.45 + band * 0.55));
+    ctx.beginPath();
+    ctx.arc(bx, by, 2 + band * 4.5 + beat * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ============================================================================
+// CASUAL VISUALIZERS (Warm, Relaxing & Effortlessly Smooth Ambient Motion)
+// ============================================================================
+
+function renderLofiSunset(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, mid, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const isFull = rc.variant === "fullscreen";
+  const horizonY = isFull ? height * 0.68 : height * 0.72;
+  const sunR = Math.min(width, height) * (isFull ? 0.24 : 0.34) * (1 + bass * 0.08 + beat * 0.04);
+  const sunCy = horizonY - sunR * 0.38;
+
+  // Segmented retro-casual glowing sun disc clipped to horizon
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, horizonY);
+  ctx.clip();
+
+  const sunGrad = ctx.createLinearGradient(cx, sunCy - sunR, cx, sunCy + sunR);
+  sunGrad.addColorStop(0, rgba(palette.tertiary, 0.75));
+  sunGrad.addColorStop(0.6, rgba(palette.secondary, 0.68));
+  sunGrad.addColorStop(1, rgba(palette.primary, 0.52));
+
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(cx, sunCy, sunR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Horizontal lofi venetian slats cutting softly across lower sun
+  const slats = 6;
+  ctx.fillStyle = rc.theme === "light" ? "rgba(244, 244, 245, 0.65)" : "rgba(9, 9, 11, 0.68)";
+  for (let s = 0; s < slats; s++) {
+    const sy = sunCy + s * (sunR * 0.145);
+    const sh = 2 + s * 1.35 + bass * 1.6;
+    ctx.fillRect(cx - sunR - 4, sy, sunR * 2 + 8, sh);
+  }
+  ctx.restore();
+
+  // Rolling mist hills below horizon responding calmly to audio
+  const hills = 3;
+  for (let h = 0; h < hills; h++) {
+    const hillY = horizonY + h * (isFull ? 32 : 12);
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    const steps = 36;
+    for (let s = 0; s <= steps; s++) {
+      const norm = s / steps;
+      const band = sampleLogBand(logBands, (norm + h * 0.25) % 1);
+      const y = hillY
+        - Math.sin(norm * Math.PI * (2 + h * 0.6) + time * (0.4 + h * 0.12)) * (12 + mid * 18)
+        - band * (isFull ? 28 : 14);
+      ctx.lineTo(norm * width, y);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fillStyle = rgba(pickCycleColor(palette, h), 0.14 + h * 0.06);
+    ctx.fill();
+    ctx.strokeStyle = rgba(pickCycleColor(palette, h), 0.42 + beat * 0.2);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+}
+
+function renderChillRipples(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, mid, beat, time, particles, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const minDim = Math.min(width, height);
+  const sources = rc.variant === "fullscreen" ? 4 : 2;
+
+  for (let s = 0; s < sources; s++) {
+    const angle = (s / sources) * Math.PI * 2 + time * 0.14;
+    const offsetR = minDim * 0.26;
+    const sx = cx + Math.cos(angle) * offsetR;
+    const sy = cy + Math.sin(angle) * (offsetR * 0.68);
+    const bandsPerSource = sampleLogBand(logBands, s / sources);
+
+    for (let r = 0; r < 3; r++) {
+      const phase = (time * (0.28 + bass * 0.18) + r / 3 + s * 0.37) % 1;
+      const radius = 14 + phase * minDim * 0.26 * (1 + bandsPerSource * 0.35 + beat * 0.15);
+      const fade = Math.sin(phase * Math.PI) * (0.48 + mid * 0.22);
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(pickCycleColor(palette, s + r), fade);
+      ctx.lineWidth = 2.2 - phase;
+      ctx.stroke();
+    }
+  }
+
+  // Soft drifting bokeh fireflies
+  const count = Math.min(40, particles.length);
+  for (let i = 0; i < count; i++) {
+    const p = particles[i];
+    const x = ((p.radiusNorm + time * (0.015 + p.speed * 0.08)) % 1) * width;
+    const y = (seededFraction(i, 9) + Math.sin(time * 0.6 + i) * 0.05) * height;
+    const rad = p.size * (1.1 + bass * 0.9);
+    ctx.fillStyle = rgba(pickCycleColor(palette, i), 0.22 + beat * 0.24);
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function renderAmberBars(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, mid, beat, time, logBands } = rc;
+  const isFull = rc.variant === "fullscreen";
+  const layers = isFull ? 4 : 3;
+  const cy = isFull ? height * 0.8 : height * 0.65;
+  const maxAmp = isFull ? height * 0.24 : height * 0.42;
+
+  for (let l = 0; l < layers; l++) {
+    const pts: { x: number; y: number }[] = [];
+    const steps = 28;
+    const color = pickCycleColor(palette, l);
+    for (let i = 0; i <= steps; i++) {
+      const norm = i / steps;
+      const mirror = Math.abs(norm * 2 - 1);
+      const band = sampleLogBand(logBands, (mirror * 0.85 + l * 0.15) % 1);
+      const sway = Math.sin(norm * Math.PI * (2 + l * 0.5) + time * (0.85 + l * 0.2)) * (6 + mid * 10);
+      const y = cy - (band * maxAmp * (0.65 + bass * 0.35 + beat * 0.2) + sway) * Math.sin(norm * Math.PI);
+      pts.push({ x: norm * width, y });
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(0, cy + 28);
+    for (const pt of pts) ctx.lineTo(pt.x, pt.y);
+    ctx.lineTo(width, cy + 28);
+    ctx.closePath();
+
+    ctx.fillStyle = rgba(color, 0.12 + beat * 0.08);
+    ctx.fill();
+    ctx.strokeStyle = rgba(color, 0.55 + beat * 0.25);
+    ctx.lineWidth = isFull ? 2.4 : 1.7;
+    ctx.stroke();
+  }
+}
+
+// ============================================================================
+// COMPLEX VISUALIZERS (Symmetry Mandalas, 3D Lissajous & Perspective Terrain)
+// ============================================================================
+
+function drawMandalaRing(
+  rc: VisualizerRenderContext,
+  ringIdx: number,
+  radius: number,
+  symmetry: number,
+  rot: number,
+  color: RgbColor,
+): void {
+  const { ctx, width, height, bass, beat, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const petalReach = radius * 0.32 + beat * 16 + bass * 14;
+  const path = new Path2D();
+
+  for (let k = 0; k < symmetry; k++) {
+    const a0 = (k / symmetry) * Math.PI * 2 + rot;
+    const aMid = a0 + Math.PI / symmetry;
+    const a1 = a0 + (Math.PI * 2) / symmetry;
+    const band = sampleLogBand(logBands, (k % 6) / 5);
+    const tipR = radius + petalReach * (0.45 + band * 0.9);
+
+    const sx = cx + Math.cos(a0) * radius;
+    const sy = cy + Math.sin(a0) * radius;
+    const ctrlX = cx + Math.cos(aMid) * tipR;
+    const ctrlY = cy + Math.sin(aMid) * tipR;
+    const ex = cx + Math.cos(a1) * radius;
+    const ey = cy + Math.sin(a1) * radius;
+
+    path.moveTo(sx, sy);
+    path.quadraticCurveTo(ctrlX, ctrlY, ex, ey);
+    if (ringIdx % 2 === 0) {
+      path.moveTo(cx + Math.cos(aMid) * (radius * 0.78), cy + Math.sin(aMid) * (radius * 0.78));
+      path.lineTo(ctrlX, ctrlY);
+    }
+  }
+
+  ctx.strokeStyle = rgba(color, 0.44 + beat * 0.34);
+  ctx.lineWidth = rc.variant === "fullscreen" ? 1.8 : 1.3;
+  ctx.stroke(path);
+}
+
+function renderHarmonicMandala(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, centerRadius, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const minDim = Math.min(width, height);
+  const innerR = centerRadius > 0 ? centerRadius + 16 : minDim * 0.18;
+  const outerR = Math.max(innerR + 36, minDim * 0.45);
+  const symmetry = rc.variant === "fullscreen" ? 12 : 8;
+  const rings = rc.variant === "fullscreen" ? 4 : 3;
+
+  for (let r = 0; r < rings; r++) {
+    const norm = (r + 1) / (rings + 1);
+    const band = sampleLogBand(logBands, norm * 0.8);
+    const radius = innerR + (outerR - innerR) * norm + band * 14;
+    const dir = r % 2 === 0 ? 1 : -1;
+    const rot = time * (0.14 + r * 0.06) * dir;
+    drawMandalaRing(rc, r, radius, symmetry, rot, pickCycleColor(palette, r));
+  }
+
+  // Outer jewel nodes at cardinal symmetry vertices
+  if (rc.variant === "fullscreen") {
+    ctx.fillStyle = rgba(palette.highlight, 0.7 + beat * 0.25);
+    ctx.beginPath();
+    for (let k = 0; k < symmetry; k++) {
+      const a = (k / symmetry) * Math.PI * 2 + time * 0.14;
+      const r = outerR + beat * 12;
+      const vx = cx + Math.cos(a) * r;
+      const vy = cy + Math.sin(a) * r;
+      ctx.moveTo(vx + 2.2, vy);
+      ctx.arc(vx, vy, 2.2, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+}
+
+function renderLissajousCore(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, mid, treble, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const rx = width * (rc.variant === "fullscreen" ? 0.42 : 0.44);
+  const ry = height * (rc.variant === "fullscreen" ? 0.38 : 0.42);
+  const loops = rc.variant === "fullscreen" ? 3 : 2;
+  const steps = rc.variant === "fullscreen" ? 140 : 88;
+
+  for (let l = 0; l < loops; l++) {
+    const fx = 2 + l;
+    const fy = 3 + l * 2;
+    const phase = time * (0.55 + l * 0.18) + bass * 0.8 + mid * 0.5;
+    const pts: { x: number; y: number }[] = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2;
+      const band = sampleLogBand(logBands, Math.abs(((i / steps) * 2) - 1));
+      const ampMod = 0.72 + band * 0.34 + beat * 0.16;
+      const x = cx + Math.sin(t * fx + phase) * rx * ampMod;
+      const y = cy + Math.sin(t * fy + time * 0.4 + treble * 0.6) * ry * ampMod;
+      pts.push({ x, y });
+    }
+
+    traceClosedSmooth(ctx, pts);
+    ctx.strokeStyle = rgba(pickCycleColor(palette, l), 0.48 + beat * 0.32);
+    ctx.lineWidth = rc.variant === "fullscreen" ? 2.1 - l * 0.35 : 1.5;
+    ctx.stroke();
+  }
+}
+
+function renderCyberTerrain(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, bass, beat, time, logBands } = rc;
+  const isFull = rc.variant === "fullscreen";
+  const horizonY = isFull ? height * 0.54 : height * 0.42;
+  const bottomY = height;
+  const rows = isFull ? 10 : 7;
+  const cols = isFull ? 28 : 18;
+  const scroll = (time * (0.45 + bass * 0.35)) % 1;
+
+  for (let r = 0; r < rows; r++) {
+    const rawDepth = ((r + scroll) / rows);
+    const depth = Math.pow(rawDepth, 1.45);
+    const yBase = horizonY + depth * (bottomY - horizonY);
+    const rowWidth = width * (0.45 + depth * 0.75);
+    const xStart = (width - rowWidth) / 2;
+    const amp = (isFull ? 56 : 28) * (0.25 + depth * 0.85) * (1 + beat * 0.35);
+
+    ctx.beginPath();
+    for (let c = 0; c <= cols; c++) {
+      const cNorm = c / cols;
+      const valley = Math.abs(cNorm * 2 - 1);
+      const ridge = valley < 0.25 ? valley * 0.6 : Math.pow(valley, 1.3);
+      const band = sampleLogBand(logBands, (ridge * 0.85 + (1 - rawDepth) * 0.15) % 1);
+      const px = xStart + cNorm * rowWidth;
+      const py = yBase - band * amp * (0.35 + ridge * 0.95);
+      if (c === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+
+    ctx.strokeStyle = rgba(pickCycleColor(palette, r), 0.24 + depth * 0.56 + beat * 0.15);
+    ctx.lineWidth = 1 + depth * 1.4;
+    ctx.stroke();
+  }
+
+  // Horizon vanishing beam
+  ctx.fillStyle = rgba(palette.highlight, 0.2 + beat * 0.22);
+  ctx.fillRect(width * 0.12, horizonY, width * 0.76, 1.2);
 }
 
 export function renderVisualizerFrame(mode: VisualizerModeId, rc: VisualizerRenderContext): void {
@@ -1216,6 +2067,42 @@ export function renderVisualizerFrame(mode: VisualizerModeId, rc: VisualizerRend
       break;
     case "liquid-eclipse":
       renderLiquidEclipse(rc, palette);
+      break;
+    case "spatial-eq":
+      renderSpatialEq(rc, palette);
+      break;
+    case "glass-morph":
+      renderGlassMorph(rc, palette);
+      break;
+    case "pulse-radar":
+      renderPulseRadar(rc, palette);
+      break;
+    case "lofi-sunset":
+      renderLofiSunset(rc, palette);
+      break;
+    case "chill-ripples":
+      renderChillRipples(rc, palette);
+      break;
+    case "amber-bars":
+      renderAmberBars(rc, palette);
+      break;
+    case "harmonic-mandala":
+      renderHarmonicMandala(rc, palette);
+      break;
+    case "lissajous-core":
+      renderLissajousCore(rc, palette);
+      break;
+    case "cyber-terrain":
+      renderCyberTerrain(rc, palette);
+      break;
+    case "lyric-orbit":
+      renderLyricOrbit(rc, palette);
+      break;
+    case "lyric-wave":
+      renderLyricWave(rc, palette);
+      break;
+    case "lyric-prism":
+      renderLyricPrism(rc, palette);
       break;
   }
 }

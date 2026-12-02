@@ -29,5 +29,18 @@
   "minutesAgo": "{n} min ago",
   "hoursAgo": "{n} hr ago",
   "daysAgo": "{n} days ago",
-  "removeFailed": "Could not remove “{name}”"
+  "removeFailed": "Could not remove “{name}”",
+  "workspaceTitle": "Portable Workspace & Playlist Auto-Sync",
+  "workspaceAutoSync": "Auto-sync playlists in watched folders",
+  "workspaceAutoSyncDesc": "Automatically read & save .audiogram/workspace.json and .m3u8 files inside watched folders on scan or startup",
+  "workspaceSyncNow": "Sync folders now",
+  "workspaceSyncNowDesc": "Reconcile playlists and tracked songs across all watched folders",
+  "workspaceSyncDone": "Synced workspace: {exported} exported, {imported} imported",
+  "workspaceSyncFailed": "Workspace sync failed",
+  "exportWorkspace": "Export workspace JSON",
+  "exportWorkspaceDesc": "Download all playlists & metadata as a portable audiogram-workspace.json backup",
+  "exportWorkspaceDone": "Workspace exported",
+  "importWorkspace": "Restore workspace JSON",
+  "importWorkspaceDesc": "Restore playlists and track mappings from an audiogram-workspace.json file",
+  "importWorkspaceDone": "Restored {playlists} playlists ({tracks} track entries)"
 }
