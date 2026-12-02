@@ -155,7 +155,7 @@ describe("LyricsPanel", () => {
 
     expect(screen.getByRole("button", { name: "More options" })).toBeInTheDocument();
     expect(screen.getByTestId("menu-label")).toHaveTextContent("Your file \u00B7 Song.lrc");
-    expect(menuItems()).toEqual(["Edit lyrics", "Adjust timing", "Replace with file\u2026", "Delete lyrics"]);
+    expect(menuItems()).toEqual(["Edit lyrics", "Adjust timing", "Generate Lyric", "Find Cover", "Replace with file\u2026", "Delete lyrics"]);
     const remove = screen.getByRole("menuitem", { name: "Delete lyrics" });
     expect(remove).toHaveAttribute("data-color", "destructive");
     expect(remove.previousElementSibling?.tagName).toBe("HR");
@@ -180,7 +180,7 @@ describe("LyricsPanel", () => {
     const { unmount } = renderPanel();
 
     expect(screen.getByTestId("menu-label")).toHaveTextContent("From LRCLIB");
-    expect(menuItems()).toEqual(["Edit lyrics", "Adjust timing", "Attach file\u2026"]);
+    expect(menuItems()).toEqual(["Edit lyrics", "Adjust timing", "Generate Lyric", "Find Cover", "Attach file\u2026"]);
     expect(screen.queryByRole("separator")).toBeNull();
 
     await userEvent.click(screen.getByRole("menuitem", { name: "Attach file\u2026" }));
@@ -190,7 +190,7 @@ describe("LyricsPanel", () => {
     await play(plain);
     renderPanel();
 
-    expect(menuItems()).toEqual(["Edit lyrics", "Attach file\u2026"]);
+    expect(menuItems()).toEqual(["Edit lyrics", "Adjust timing", "Generate Lyric", "Find Cover", "Attach file\u2026"]);
   });
 
   it("sizes the menu icons like the track menus", async () => {
@@ -198,7 +198,7 @@ describe("LyricsPanel", () => {
     renderPanel();
 
     const items = screen.getAllByRole("menuitem");
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(6);
     for (const item of items) {
       expect(item.querySelector("svg")).toHaveClass("size-5.5");
     }

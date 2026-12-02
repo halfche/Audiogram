@@ -74,18 +74,18 @@ describe("LyricsPanelEmpty", () => {
     lyrics.reload.mockResolvedValue(undefined);
   });
 
-  it("offers Write lyrics and Attach file when a library track has no lyrics", async () => {
+  it("offers Generate Lyric, Import LRC, Write lyrics and Find Cover when a library track has no lyrics", async () => {
     const { container, emitted } = renderEmpty(track);
 
     expect(screen.getByText("No lyrics for this track")).toBeInTheDocument();
-    expect(screen.getByText("Nothing found on LRCLIB. Write or paste the lyrics, or attach an .lrc file.")).toBeInTheDocument();
+    expect(screen.getByText("Search LRCLIB online for synced time-coded lyrics, or import an .lrc file from your device.")).toBeInTheDocument();
     expect(container.querySelector("[data-slot='empty-media']")).toBeNull();
-    expect(buttons()).toEqual(["Write lyrics", "Attach file"]);
+    expect(buttons()).toEqual(["Generate Lyric", "Import LRC", "Write lyrics", "Find Cover"]);
 
     await userEvent.click(screen.getByRole("button", { name: "Write lyrics" }));
     expect(emitted().write).toHaveLength(1);
 
-    await userEvent.click(screen.getByRole("button", { name: "Attach file" }));
+    await userEvent.click(screen.getByRole("button", { name: "Import LRC" }));
     expect(actions.attachFile).toHaveBeenCalledWith(track);
   });
 
@@ -159,10 +159,10 @@ describe("LyricsPanelEmpty", () => {
       expect(screen.getByRole("button", { name })).toHaveAttribute("data-variant", "ghost");
 
     const cases: [PlayerTrack, LyricsFailure | null, string, string | null][] = [
-      [track, null, "Write lyrics", "Attach file"],
+      [track, null, "Generate Lyric", "Import LRC"],
       [{ ...track, lyricsPath: "lyrics/t1.lrc", lyricsFileName: "Song.lrc" }, "file-missing", "Attach file", "Remove lyrics"],
       [track, "network", "Try again", "Write lyrics"],
-      [openedFile, null, "Add to library", null],
+      [openedFile, null, "Generate Lyric", "Add to library"],
     ];
     for (const [subject, reason, primary, secondary] of cases) {
       const { unmount } = renderEmpty(subject, reason);

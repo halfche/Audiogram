@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/vue";
 import userEvent from "@testing-library/user-event";
 import { flushPromises } from "@vue/test-utils";
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
@@ -72,7 +73,7 @@ const COVER_COLOR = "#3366cc";
 
 const renderCard = () => render(LyricsPreviewCard, {
   props: { coverColor: COVER_COLOR },
-  global: { plugins: [i18n] },
+  global: { plugins: [i18n, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
 });
 
 const shownRows = () => {

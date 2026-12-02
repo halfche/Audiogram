@@ -107,7 +107,7 @@ describe("bulk track queries", () => {
       const tracks = await getAllTracksForQueue(null, "que");
 
       expect(tracks.map(t => t.id)).toEqual(["b", "a"]);
-      expect(search.searchTracks).toHaveBeenCalledWith("que", 0, undefined);
+      expect(search.searchTracks).toHaveBeenCalledWith("que", 0);
       expect(repositories.trackRepository.withIds).not.toHaveBeenCalled();
     });
 
