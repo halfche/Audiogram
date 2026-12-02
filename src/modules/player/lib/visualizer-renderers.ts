@@ -2014,6 +2014,41 @@ function renderCyberTerrain(rc: VisualizerRenderContext, palette: Palette): void
   ctx.fillRect(width * 0.12, horizonY, width * 0.76, 1.2);
 }
 
+const RENDERERS: Record<VisualizerModeId, (rc: VisualizerRenderContext, palette: Palette) => void> = {
+  "perimeter-ambilight": renderPerimeterAmbilight,
+  "corner-shockwave": renderCornerShockwave,
+  "curtain-aurora": renderCurtainAurora,
+  "horizon-laser": renderHorizonLaser,
+  "border-lightning": renderBorderLightning,
+  "edge-vortex-ribbons": renderEdgeVortexRibbons,
+  "halo-pulse": renderHaloPulse,
+  "spectrum-crown": renderSpectrumCrown,
+  "prism-wave": renderPrismWave,
+  "kinetic-orbit": renderKineticOrbit,
+  "aurora-silk": renderAuroraSilk,
+  "vinyl-gyro": renderVinylGyro,
+  "neural-lattice": renderNeuralLattice,
+  "liquid-eclipse": renderLiquidEclipse,
+  "spatial-eq": renderSpatialEq,
+  "glass-morph": renderGlassMorph,
+  "pulse-radar": renderPulseRadar,
+  "lofi-sunset": renderLofiSunset,
+  "chill-ripples": renderChillRipples,
+  "amber-bars": renderAmberBars,
+  "harmonic-mandala": renderHarmonicMandala,
+  "lissajous-core": renderLissajousCore,
+  "cyber-terrain": renderCyberTerrain,
+  "lyric-orbit": renderLyricOrbit,
+  "lyric-wave": renderLyricWave,
+  "lyric-prism": renderLyricPrism,
+  "neon-vortex": renderNeonVortex,
+  "aurora-waves": renderAuroraWaves,
+  "quantum-rings": renderQuantumRings,
+  "holographic-matrix": renderHolographicMatrix,
+  "stellar-nebula": renderStellarNebula,
+  "liquid-plasma": renderLiquidPlasma,
+};
+
 export function renderVisualizerFrame(mode: VisualizerModeId, rc: VisualizerRenderContext): void {
   const { ctx, width, height, accentHex, variant, theme } = rc;
   ctx.clearRect(0, 0, width, height);
@@ -2025,84 +2060,132 @@ export function renderVisualizerFrame(mode: VisualizerModeId, rc: VisualizerRend
     return;
   }
 
-  switch (mode) {
-    case "perimeter-ambilight":
-      renderPerimeterAmbilight(rc, palette);
-      break;
-    case "corner-shockwave":
-      renderCornerShockwave(rc, palette);
-      break;
-    case "curtain-aurora":
-      renderCurtainAurora(rc, palette);
-      break;
-    case "horizon-laser":
-      renderHorizonLaser(rc, palette);
-      break;
-    case "border-lightning":
-      renderBorderLightning(rc, palette);
-      break;
-    case "edge-vortex-ribbons":
-      renderEdgeVortexRibbons(rc, palette);
-      break;
-    case "halo-pulse":
-      renderHaloPulse(rc, palette);
-      break;
-    case "spectrum-crown":
-      renderSpectrumCrown(rc, palette);
-      break;
-    case "prism-wave":
-      renderPrismWave(rc, palette);
-      break;
-    case "kinetic-orbit":
-      renderKineticOrbit(rc, palette);
-      break;
-    case "aurora-silk":
-      renderAuroraSilk(rc, palette);
-      break;
-    case "vinyl-gyro":
-      renderVinylGyro(rc, palette);
-      break;
-    case "neural-lattice":
-      renderNeuralLattice(rc, palette);
-      break;
-    case "liquid-eclipse":
-      renderLiquidEclipse(rc, palette);
-      break;
-    case "spatial-eq":
-      renderSpatialEq(rc, palette);
-      break;
-    case "glass-morph":
-      renderGlassMorph(rc, palette);
-      break;
-    case "pulse-radar":
-      renderPulseRadar(rc, palette);
-      break;
-    case "lofi-sunset":
-      renderLofiSunset(rc, palette);
-      break;
-    case "chill-ripples":
-      renderChillRipples(rc, palette);
-      break;
-    case "amber-bars":
-      renderAmberBars(rc, palette);
-      break;
-    case "harmonic-mandala":
-      renderHarmonicMandala(rc, palette);
-      break;
-    case "lissajous-core":
-      renderLissajousCore(rc, palette);
-      break;
-    case "cyber-terrain":
-      renderCyberTerrain(rc, palette);
-      break;
-    case "lyric-orbit":
-      renderLyricOrbit(rc, palette);
-      break;
-    case "lyric-wave":
-      renderLyricWave(rc, palette);
-      break;
-    case "lyric-prism":
-      renderLyricPrism(rc, palette);
-      break;
+  const renderer = RENDERERS[mode];
+  if (renderer) {
+    renderer(rc, palette);
   }
+}
+
+function renderNeonVortex(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, beat, time, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const arms = 6;
+  const maxR = Math.min(width, height) * 0.48;
+
+  for (let a = 0; a < arms; a++) {
+    ctx.beginPath();
+    const baseAngle = (a / arms) * Math.PI * 2 + time * 0.3;
+    for (let i = 0; i < 40; i++) {
+      const norm = i / 40;
+      const band = sampleLogBand(logBands, norm);
+      const r = norm * maxR * (1 + beat * 0.2);
+      const angle = baseAngle + norm * Math.PI * 2 + band * 0.8;
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = rgba(pickCycleColor(palette, a), 0.5 + beat * 0.3);
+    ctx.lineWidth = rc.variant === "fullscreen" ? 2.2 : 1.5;
+    ctx.stroke();
+  }
+}
+
+function renderAuroraWaves(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, beat, time, timeDomain, zeroCrossing } = rc;
+  const layers = 4;
+  for (let l = 0; l < layers; l++) {
+    ctx.beginPath();
+    const yOffset = height * (0.3 + l * 0.15);
+    const amp = 30 + l * 12 + beat * 20;
+    for (let x = 0; x <= width; x += 4) {
+      const norm = x / width;
+      const wave = sampleWave(timeDomain, zeroCrossing, norm);
+      const y = yOffset + Math.sin(norm * Math.PI * 4 + time * (1 + l * 0.2)) * amp * wave;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = rgba(pickCycleColor(palette, l), 0.4 + beat * 0.3);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function renderQuantumRings(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, beat, logBands } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const rings = 5;
+  const minDim = Math.min(width, height);
+
+  for (let r = 0; r < rings; r++) {
+    const norm = (r + 1) / rings;
+    const band = sampleLogBand(logBands, norm);
+    const radius = minDim * 0.1 + norm * minDim * 0.35 + band * 25 + beat * 15;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(pickCycleColor(palette, r), 0.35 + beat * 0.4);
+    ctx.lineWidth = rc.variant === "fullscreen" ? 2.5 : 1.5;
+    ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function renderHolographicMatrix(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, beat, logBands } = rc;
+  const cols = 20;
+  const colWidth = width / cols;
+
+  for (let c = 0; c < cols; c++) {
+    const band = sampleLogBand(logBands, c / cols);
+    const h = band * height * 0.5 * (1 + beat * 0.4);
+    const x = c * colWidth + 4;
+    const y = height - h;
+    ctx.fillStyle = rgba(pickCycleColor(palette, c), 0.45 + beat * 0.3);
+    ctx.fillRect(x, y, colWidth - 8, h);
+  }
+}
+
+function renderStellarNebula(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, beat, time, particles } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+
+  for (const p of particles) {
+    const r = p.radiusNorm * Math.max(width, height) * 0.5 * (1 + beat * 0.3);
+    const angle = p.angle + time * p.speed;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    ctx.fillStyle = rgba(palette.highlight, p.alpha * (0.6 + beat * 0.4));
+    ctx.beginPath();
+    ctx.arc(x, y, p.size * (1 + beat * 0.5), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function renderLiquidPlasma(rc: VisualizerRenderContext, palette: Palette): void {
+  const { ctx, width, height, beat, time, bass } = rc;
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = Math.min(width, height) * 0.3 + bass * 40 + beat * 20;
+
+  ctx.beginPath();
+  const points = 16;
+  for (let i = 0; i <= points; i++) {
+    const angle = (i / points) * Math.PI * 2;
+    const distort = Math.sin(angle * 4 + time * 2) * 15 * (1 + beat);
+    const r = radius + distort;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = rgba(palette.primary, 0.25 + beat * 0.25);
+  ctx.fill();
+  ctx.strokeStyle = rgba(palette.secondary, 0.7 + beat * 0.3);
+  ctx.lineWidth = 3;
+  ctx.stroke();
 }

@@ -65,6 +65,15 @@ const drawerContent = () => document.querySelector<HTMLElement>("[data-slot=\"dr
 const notesRoot = () => document.querySelector<HTMLElement>(".release-notes-markdown");
 
 beforeAll(() => {
+  if (typeof Animation !== "undefined") {
+    const origCancel = Animation.prototype.cancel;
+    Animation.prototype.cancel = function (this: Animation) {
+      try {
+        origCancel.call(this);
+      } catch {}
+      this.finished?.catch(() => {});
+    };
+  }
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -80,6 +89,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
   i18n.global.locale.value = "en";
   mocks.isMobileLayout.value = false;
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
 });
 
 afterEach(() => {

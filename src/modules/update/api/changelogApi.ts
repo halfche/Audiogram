@@ -3,7 +3,7 @@ import { $fetch, FetchError } from "ofetch";
 import { ResultAsync } from "neverthrow";
 import { errorMessage } from "@/lib/errors";
 
-const GITHUB_REPO = import.meta.env.VITE_GITHUB_REPO as string;
+const GITHUB_REPO = (import.meta.env.VITE_GITHUB_REPO as string) || "halfche/Audiogram";
 
 const GITHUB_HEADERS = {
   "Accept": "application/vnd.github+json",
@@ -60,6 +60,7 @@ export const releaseQueryOptions = (tag: string) => {
   return queryOptions({
     queryKey: changelogKeys.byTag(tag),
     queryFn: async ({ signal }): Promise<Release | null> => {
+      if (!GITHUB_REPO || GITHUB_REPO === "undefined") return null;
       try {
         const release = await fetchGithubRelease(tag, signal);
         return {
@@ -69,7 +70,7 @@ export const releaseQueryOptions = (tag: string) => {
         };
       }
       catch (e) {
-        if (e instanceof FetchError && e.status === 404) return null;
+        if (e instanceof FetchError && (e.status === 404 || (e as { data?: { message?: string } })?.data?.message === "Not Found")) return null;
         throw e;
       }
     },

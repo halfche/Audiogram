@@ -24,7 +24,13 @@ export type VisualizerModeId
     | "cyber-terrain"
     | "lyric-orbit"
     | "lyric-wave"
-    | "lyric-prism";
+    | "lyric-prism"
+    | "neon-vortex"
+    | "aurora-waves"
+    | "quantum-rings"
+    | "holographic-matrix"
+    | "stellar-nebula"
+    | "liquid-plasma";
 
 export type VisualizerCategory = "modern" | "casual" | "complex" | "edge" | "center" | "lyric";
 
@@ -246,6 +252,48 @@ export const VISUALIZER_MODES: readonly VisualizerModeMeta[] = [
     descKey: "player.graphicModes.lyricPrismDesc",
     category: "lyric",
     previewColors: ["#c084fc", "#fb7185", "#f8fafc"],
+  },
+  {
+    id: "neon-vortex",
+    labelKey: "player.graphicModes.neonVortex",
+    descKey: "player.graphicModes.neonVortexDesc",
+    category: "complex",
+    previewColors: ["#06b6d4", "#ec4899", "#8b5cf6"],
+  },
+  {
+    id: "aurora-waves",
+    labelKey: "player.graphicModes.auroraWaves",
+    descKey: "player.graphicModes.auroraWavesDesc",
+    category: "casual",
+    previewColors: ["#10b981", "#06b6d4", "#6366f1"],
+  },
+  {
+    id: "quantum-rings",
+    labelKey: "player.graphicModes.quantumRings",
+    descKey: "player.graphicModes.quantumRingsDesc",
+    category: "modern",
+    previewColors: ["#f59e0b", "#ef4444", "#3b82f6"],
+  },
+  {
+    id: "holographic-matrix",
+    labelKey: "player.graphicModes.holographicMatrix",
+    descKey: "player.graphicModes.holographicMatrixDesc",
+    category: "complex",
+    previewColors: ["#22c55e", "#0ea5e9", "#a855f7"],
+  },
+  {
+    id: "stellar-nebula",
+    labelKey: "player.graphicModes.stellarNebula",
+    descKey: "player.graphicModes.stellarNebulaDesc",
+    category: "edge",
+    previewColors: ["#f43f5e", "#fb923c", "#38bdf8"],
+  },
+  {
+    id: "liquid-plasma",
+    labelKey: "player.graphicModes.liquidPlasma",
+    descKey: "player.graphicModes.liquidPlasmaDesc",
+    category: "center",
+    previewColors: ["#3b82f6", "#ec4899", "#14b8a6"],
   },
 ];
 

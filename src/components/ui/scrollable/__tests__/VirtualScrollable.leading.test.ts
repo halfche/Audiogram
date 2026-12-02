@@ -40,12 +40,14 @@ const installLayoutStubs = () => {
     if (el.classList?.contains("virtual-scrollable-leading")) height = LEADING_HEIGHT;
     return { top: 0, bottom: height, height, width: 300, left: 0, right: 300, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
   });
-  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+  const viewportOnly = {
     configurable: true,
     get(this: HTMLElement) {
       return this.classList.contains("scrollable") ? VIEWPORT_HEIGHT : 0;
     },
-  });
+  };
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", viewportOnly);
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", viewportOnly);
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 300 });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   class ResizeObserverStub {

@@ -39,6 +39,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_TIME__: JSON.stringify(new Date().getFullYear()),
+    "import.meta.env.VITE_GITHUB_REPO": JSON.stringify(process.env.VITE_GITHUB_REPO || "halfche/Audiogram"),
   },
   plugins: [
     wasm(),

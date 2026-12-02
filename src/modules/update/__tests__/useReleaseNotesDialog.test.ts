@@ -8,7 +8,7 @@ import { useChangelogStore } from "../store/changelog.store";
 import { useReleaseNotesDialog } from "../composables/useReleaseNotesDialog";
 
 const TAG = `v${__APP_VERSION__}`;
-const REPO = import.meta.env.VITE_GITHUB_REPO as string;
+const REPO = (import.meta.env.VITE_GITHUB_REPO as string) || "halfche/Audiogram";
 const API_RELEASE_URL = "https://github.com/owner/app/releases/tag/from-api";
 const OLD_EMPTY_NOTES = "Release notes have not been published for this version yet.";
 

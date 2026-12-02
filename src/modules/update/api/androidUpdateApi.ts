@@ -14,9 +14,11 @@ import type { UpdateError, UpdateInfo } from "../types";
  */
 
 // Same order as the desktop updater endpoints in tauri.conf.json.
+const GITHUB_REPO = (import.meta.env.VITE_GITHUB_REPO as string) || "halfche/Audiogram";
+
 const MANIFEST_ENDPOINTS = [
-  "https://raw.githubusercontent.com/Eg0r0k/Audiogram/main/docs/manifests/stable/latest.json",
-  "https://eg0r0k.github.io/audiogram/manifests/stable/latest.json",
+  `https://raw.githubusercontent.com/${GITHUB_REPO}/main/docs/manifests/stable/latest.json`,
+  `https://${GITHUB_REPO.split("/")[0]}.github.io/${GITHUB_REPO.split("/")[1]}/manifests/stable/latest.json`,
 ];
 
 interface ManifestPlatform { url: string; signature: string }
