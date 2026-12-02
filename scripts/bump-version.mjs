@@ -32,7 +32,7 @@ const targets = [
   },
   {
     file: "packaging/arch/PKGBUILD",
-    pattern: /(\npkgver=)([^\r\n]+)/,
+    pattern: /(\npkgver=)([^\r\n]+)(\r?\n)/,
   },
 ];
 

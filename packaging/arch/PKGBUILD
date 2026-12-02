@@ -1,6 +1,6 @@
 # Maintainer: halfche <https://github.com/halfche>
 pkgname=audiogram
-pkgver=0.2.19
+pkgver=0.2.22
 pkgrel=1
 pkgdesc="Local audio player with 26 graphic visualizers, synced lyrics search, and folder workspace sync"
 arch=('x86_64' 'aarch64')
