@@ -5,8 +5,8 @@
   <p>Windows · macOS · Linux · Android · Web (PWA)</p>
 
   <p>
-    <a href="https://github.com/Eg0r0k/Audiogram/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Eg0r0k/Audiogram?label=release"></a>
-    <a href="https://github.com/Eg0r0k/Audiogram/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Eg0r0k/Audiogram/total"></a>
+    <a href="https://github.com/halfche/Audiogram/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/halfche/Audiogram?label=release"></a>
+    <a href="https://github.com/halfche/Audiogram/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/halfche/Audiogram/total"></a>
     <a href="https://www.gnu.org/licenses/gpl-3.0"><img alt="License: GPLv3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
     <a href="https://boosty.to/eg0rk"><img alt="Support on Boosty" src="https://img.shields.io/badge/Support-Boosty-orange.svg"></a>
   </p>
@@ -25,6 +25,8 @@
 Audiogram is a desktop and mobile music player for people who keep their own music collection. It plays local files (MP3, FLAC, M4A/ALAC, OGG, Opus, WAV and more), connects to a self-hosted [Navidrome](https://www.navidrome.org/) or Subsonic server, and can search, stream and download music from YouTube. Everything ends up in the same library, so a local album, a Navidrome album and a YouTube playlist sit next to each other and go into the same queue.
 
 There is no feed, no ads and no account. Your files stay on your disk and your listening history stays on your device.
+
+> **This is a fork.** It is maintained at [halfche/Audiogram](https://github.com/halfche/Audiogram) and is based on [Eg0r0k/Audiogram](https://github.com/Eg0r0k/Audiogram). Changes made in this fork are listed in [`FORK_FEATURES.md`](./FORK_FEATURES.md). Downloads, issues and releases for this fork are on the halfche repository.
 
 ## Features
 
@@ -77,7 +79,7 @@ Lyrics: LRC. Chapters: CUE.
 
 ## Download
 
-Get the latest build from the [Releases page](https://github.com/Eg0r0k/Audiogram/releases/latest):
+Get the latest build from the [Releases page](https://github.com/halfche/Audiogram/releases/latest):
 
 - Windows: `Audiogram_x.y.z_x64-setup.exe`
 - macOS: `Audiogram_universal.app.tar.gz` (or the `.dmg` if present)
@@ -112,7 +114,7 @@ Yes. Enter the server URL and credentials in *Settings > Music sources*. Navidro
 Requirements: [Node.js](https://nodejs.org/) 20+, [pnpm](https://pnpm.io/), [Rust](https://rustup.rs/) stable and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
 ```bash
-git clone https://github.com/Eg0r0k/Audiogram.git
+git clone https://github.com/halfche/Audiogram.git
 cd Audiogram
 pnpm install
 
@@ -132,11 +134,11 @@ pnpm tauri android dev  # Android (needs Android SDK + NDK)
 - Portable Windows build
 - Code signing for Windows and macOS builds
 
-Found a bug or have an idea? [Open an issue](https://github.com/Eg0r0k/Audiogram/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/halfche/Audiogram/issues).
 
 ## Support the project
 
-Audiogram is built by one person in spare time. If you like it, you can help keep it going:
+Audiogram is built by one person in spare time. This fork is maintained by [@halfche](https://github.com/halfche); the original project is by [Eg0r0k](https://github.com/Eg0r0k/Audiogram). If you like it, you can help keep it going:
 
 <p>
   <a href="https://boosty.to/eg0rk"><strong>Support Audiogram on Boosty</strong></a>
@@ -164,3 +166,7 @@ For personal use, learning, experiments and open-source use, Audiogram is availa
 For companies, teams, commercial use, private integrations, paid support or custom development, a separate **commercial license** is available. It can include paid support, feature development, maintenance and adaptation of Audiogram for your needs.
 
 To discuss commercial terms, contact me on Telegram or by email.
+
+### Fork
+
+This fork is distributed under the same GNU GPLv3 license as the upstream project. The original copyright belongs to Eg0r0k; the changes in this fork are by halfche. The commercial licensing options and contacts above are the original author's and do not apply to this fork.
