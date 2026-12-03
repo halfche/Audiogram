@@ -37,38 +37,10 @@ jobs:
             echo "value=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Create the release up front so the desktop, Android and Arch jobs can all
-  # upload to it without racing each other to create it.
-  release:
-    needs: meta
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create release if missing
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists"
-          else
-            flags=()
-            if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
-              flags+=(--prerelease)
-            fi
-            gh release create "$GITHUB_REF_NAME" \
-              --verify-tag \
-              --title "AudioGram $GITHUB_REF_NAME" \
-              --notes "" \
-              "${flags[@]}"
-          fi
-
   build:
-    needs: [meta, release]
+    needs: meta
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -117,25 +89,38 @@ jobs:
       - name: Install frontend deps
         run: pnpm install
 
-      - name: Build & publish Tauri app
+      # No tagName/releaseId: tauri-action only builds. Publishing happens in
+      # the `publish` job once every platform has succeeded.
+      - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_GITHUB_REPO: ${{ github.repository }}
           VITE_UPDATE_CHANNEL: ${{ needs.meta.outputs.channel }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: AudioGram ${{ github.ref_name }}
-          releaseDraft: false
-          prerelease: ${{ needs.meta.outputs.prerelease == 'true' }}
           tauriScript: pnpm tauri
           args: ${{ matrix.args }}
 
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p release-files
+          find src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.rpm' \
+               -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
+            -exec cp -v {} release-files/ \;
+          ls -l release-files
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-${{ matrix.platform }}
+          path: release-files/*
+          if-no-files-found: error
+
   android:
-    needs: [meta, release]
+    needs: meta
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     env:
       NDK_VERSION: 27.2.12479018
     steps:
@@ -229,19 +214,17 @@ jobs:
           cp -v "$src" "$dest"
           echo "path=$dest" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Android APK to release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${{ github.ref_name }}" \
-            "${{ steps.apk.outputs.path }}" \
-            --clobber
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-android
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
 
   arch:
-    needs: [meta, release]
+    needs: meta
     runs-on: ubuntu-22.04
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v5
 
@@ -265,11 +248,46 @@ jobs:
               cp -v /home/builder/arch-out/*.pkg.tar.zst /work/arch-dist/
             '
 
-      - name: Upload Arch package & PKGBUILD to release
+      - name: Stage Arch files
+        run: cp packaging/arch/PKGBUILD arch-dist/
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-arch
+          path: arch-dist/*
+          if-no-files-found: error
+
+  # Runs only when every build above succeeded, so a failed platform never
+  # leaves a half-populated public release behind.
+  publish:
+    needs: [meta, build, android, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: release-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Publish release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "${{ github.ref_name }}" \
-            arch-dist/*.pkg.tar.zst \
-            packaging/arch/PKGBUILD \
-            --clobber
+          ls -l release-files
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
+          else
+            flags=()
+            if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" release-files/* \
+              --verify-tag \
+              --title "AudioGram $GITHUB_REF_NAME" \
+              --notes "" \
+              "${flags[@]}"
+          fi
