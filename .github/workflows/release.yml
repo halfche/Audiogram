@@ -140,8 +140,10 @@ jobs:
           ls -l release-files
 
       - name: Upload to release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
 
@@ -245,8 +247,10 @@ jobs:
           echo "path=$dest" >> "$GITHUB_OUTPUT"
 
       - name: Upload to release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" --clobber
 
@@ -283,7 +287,9 @@ jobs:
         run: cp packaging/arch/PKGBUILD arch-dist/
 
       - name: Upload to release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "$GITHUB_REF_NAME" arch-dist/* --clobber
