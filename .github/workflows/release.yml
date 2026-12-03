@@ -37,8 +37,36 @@ jobs:
             echo "value=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # Create the release up front so the desktop, Android and Arch jobs can all
+  # upload to it without racing each other to create it.
+  release:
     needs: meta
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release if missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+          else
+            flags=()
+            if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --title "AudioGram $GITHUB_REF_NAME" \
+              --notes "" \
+              "${flags[@]}"
+          fi
+
+  build:
+    needs: [meta, release]
     permissions:
       contents: write
     strategy:
@@ -104,10 +132,12 @@ jobs:
           args: ${{ matrix.args }}
 
   android:
-    needs: meta
+    needs: [meta, release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      NDK_VERSION: 27.2.12479018
     steps:
       - uses: actions/checkout@v5
 
@@ -127,10 +157,17 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.NDK_VERSION }}'
+
+      - name: Point Tauri at the NDK
+        shell: bash
+        run: |
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -139,20 +176,69 @@ jobs:
       - name: Install frontend deps
         run: pnpm install
 
-      - name: Build Android app
-        run: pnpm tauri android build --release
+      - name: Make gradlew executable
+        run: chmod +x src-tauri/gen/android/gradlew
 
-      - name: Upload Android APK & AAB to release
+      # Without a keystore the release falls back to the debug key, which is
+      # regenerated on every run: such an APK cannot be installed over the
+      # previous release (signature mismatch), so in-app updates would fail.
+      # Set these repository secrets to sign with a stable key.
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with a throwaway debug key and cannot update an earlier install."
+            exit 0
+          fi
+          app=src-tauri/gen/android/app
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$app/keystore.jks"
+          {
+            echo "storeFile=keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } > "$app/key.properties"
+
+      # `tauri android build` has no --release flag (release is the default;
+      # --debug opts out). The app's updater and the README expect an
+      # arm64 APK named Audiogram_<version>_aarch64.apk.
+      - name: Build Android APK
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_UPDATE_CHANNEL: ${{ needs.meta.outputs.channel }}
+        run: pnpm tauri android build --apk --target aarch64 --ci
+
+      - name: Collect APK
+        id: apk
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          src=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n1)
+          if [[ -z "$src" ]]; then
+            echo "::error::No APK found under outputs/apk"
+            find src-tauri/gen/android/app/build/outputs || true
+            exit 1
+          fi
+          mkdir -p android-dist
+          dest="android-dist/Audiogram_${version}_aarch64.apk"
+          cp -v "$src" "$dest"
+          echo "path=$dest" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Android APK to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${{ github.ref_name }}" \
-            src-tauri/gen/android/app/build/outputs/apk/release/*.apk \
-            src-tauri/gen/android/app/build/outputs/bundle/release/*.aab \
+            "${{ steps.apk.outputs.path }}" \
             --clobber
 
   arch:
-    needs: meta
+    needs: [meta, release]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
