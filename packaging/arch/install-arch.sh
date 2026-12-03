@@ -69,7 +69,9 @@ PKGVER="$(node -e "console.log(JSON.parse(require('fs').readFileSync('$REPO_ROOT
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
-SRC_STAGE="$WORKDIR/audiogram-$PKGVER"
+# PKGBUILD cd's into "Audiogram-$pkgver", the directory GitHub's tag tarball
+# unpacks to (the repository name keeps its capital A). Stage the same name.
+SRC_STAGE="$WORKDIR/Audiogram-$PKGVER"
 mkdir -p "$SRC_STAGE"
 
 tar \
@@ -80,7 +82,7 @@ tar \
   --exclude='src-tauri/gen/android/app/build' \
   -C "$REPO_ROOT" -cf - . | tar -C "$SRC_STAGE" -xf -
 
-tar -C "$WORKDIR" -czf "$WORKDIR/audiogram-$PKGVER.tar.gz" "audiogram-$PKGVER"
+tar -C "$WORKDIR" -czf "$WORKDIR/audiogram-$PKGVER.tar.gz" "Audiogram-$PKGVER"
 
 cp "$SCRIPT_DIR/PKGBUILD" "$WORKDIR/PKGBUILD"
 sed -i "s/^pkgver=.*/pkgver=$PKGVER/" "$WORKDIR/PKGBUILD"

@@ -205,13 +205,13 @@ jobs:
           } > "$app/key.properties"
 
       # `tauri android build` has no --release flag (release is the default;
-      # --debug opts out). The app's updater and the README expect an
+      # --debug opts out) and --apk needs an explicit value. The app's updater and the README expect an
       # arm64 APK named Audiogram_<version>_aarch64.apk.
       - name: Build Android APK
         env:
           VITE_GITHUB_REPO: ${{ github.repository }}
           VITE_UPDATE_CHANNEL: ${{ needs.meta.outputs.channel }}
-        run: pnpm tauri android build --apk --target aarch64 --ci
+        run: pnpm tauri android build --apk true --target aarch64 --ci
 
       - name: Collect APK
         id: apk
