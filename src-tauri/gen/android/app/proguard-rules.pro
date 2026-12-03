@@ -24,3 +24,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Every WebView bridge exposes its methods via @JavascriptInterface; R8 must
+# not rename or strip them or the web side silently loses the bridge.
+-keepclassmembers class com.eg.audiogram.AudioPermissionBridge {
+  @android.webkit.JavascriptInterface <methods>;
+}

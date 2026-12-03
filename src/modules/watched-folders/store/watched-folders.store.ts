@@ -6,6 +6,9 @@ import { normalizePath } from "@/lib/files/filterFiles";
 export const useWatchedFoldersStore = defineStore("watched-folders", () => {
   const folders = ref<WatchedFolder[]>([]);
   const autoScanOnStartup = ref(true);
+  // Android only: set once the first-run "scan the whole device" import has
+  // been handled, so it never re-adds a folder the user later removed.
+  const deviceImportDone = ref(false);
 
   const folderPaths = computed(() => new Set(folders.value.map(f => f.path)));
 
@@ -19,14 +22,17 @@ export const useWatchedFoldersStore = defineStore("watched-folders", () => {
       .map(f => f.path);
   }
 
-  function addFolder(path: string): { ok: true } | { ok: false; error: "already-added" } {
+  function addFolder(
+    path: string,
+    options?: { name?: string },
+  ): { ok: true } | { ok: false; error: "already-added" } {
     const normalized = normalizePath(path);
 
     if (folderPaths.value.has(normalized)) {
       return { ok: false, error: "already-added" };
     }
 
-    const name = normalized.split("/").pop() ?? normalized;
+    const name = options?.name ?? normalized.split("/").pop() ?? normalized;
 
     folders.value.push({
       id: crypto.randomUUID(),
@@ -78,6 +84,7 @@ export const useWatchedFoldersStore = defineStore("watched-folders", () => {
   return {
     folders,
     autoScanOnStartup,
+    deviceImportDone,
     folderPaths,
     addFolder,
     removeFolder,
@@ -90,6 +97,6 @@ export const useWatchedFoldersStore = defineStore("watched-folders", () => {
 }, {
   persist: {
     key: "audiogram-watched-folders",
-    pick: ["folders", "autoScanOnStartup"],
+    pick: ["folders", "autoScanOnStartup", "deviceImportDone"],
   },
 });

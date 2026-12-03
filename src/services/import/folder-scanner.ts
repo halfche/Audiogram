@@ -5,6 +5,11 @@ import { isValidImportItem } from "@/lib/environment/mimeSupport";
 import { getLogger } from "@/lib/logger";
 import { formatError } from "@/lib/errors";
 
+// Scanning the whole internal storage must not walk app-private trees: other
+// apps' data (voice notes, caches, downloads) lives under Android/ and is not
+// the user's music.
+const ANDROID_PRIVATE_DIRS = new Set(["/storage/emulated/0/Android"]);
+
 export async function scanFolder(
   folderPath: string,
   signal?: AbortSignal,
@@ -35,6 +40,7 @@ export async function scanFolder(
       if (entry.isDirectory) {
         const normalizedFull = normalizePath(fullPath);
         if (excludedPaths?.has(normalizedFull)) continue;
+        if (ANDROID_PRIVATE_DIRS.has(normalizedFull)) continue;
         stack.push(fullPath);
         continue;
       }

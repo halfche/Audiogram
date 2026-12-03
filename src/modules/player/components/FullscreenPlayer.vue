@@ -6,6 +6,7 @@ import { Scrollable } from "@/components/ui/scrollable";
 import { Spinner } from "@/components/ui/spinner";
 import { formatDuration } from "@/lib/format/time";
 import { useQueueStore } from "@/modules/queue/store/queue.store";
+import { registerOverlayBackHandler } from "@/composables/useOverlayBackButton";
 import { usePlayerStore } from "@/modules/player/store/player.store";
 import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { useAudioVisualizer } from "@/modules/player/composables/useAudioVisualizer";
@@ -47,6 +48,13 @@ import FullscreenLyrics from "./lyrics/FullscreenLyrics.vue";
 const emit = defineEmits<{
   close: [];
 }>();
+
+// Mounted only while open, so the handler's lifetime is the overlay's: the
+// Android back button and Escape dismiss it instead of leaving the app.
+registerOverlayBackHandler({
+  depth: () => 1,
+  back: () => emit("close"),
+});
 
 const { track, libraryTrack, coverUrl } = useCurrentTrackCover();
 const playerStore = usePlayerStore();

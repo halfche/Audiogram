@@ -29,12 +29,19 @@ class MainActivity : TauriActivity() {
   private var mediaSessionBridge: MediaSessionBridge? = null
   private var folderPickerBridge: FolderPickerBridge? = null
   private var backBridge: BackBridge? = null
+  private var audioPermissionBridge: AudioPermissionBridge? = null
+
+  // Set once the system permission dialog has been answered (either way), so
+  // the web side can tell "denied" from "still waiting for the user".
+  @Volatile
+  private var audioPermissionAnswered = false
   private val splashBridge = SplashBridge()
   private lateinit var folderPickerLauncher: ActivityResultLauncher<Uri?>
 
   companion object {
     // The splash never outlives this, even if the web app fails to signal.
     private const val SPLASH_MAX_MS = 4000L
+    private const val PERMISSION_REQUEST_CODE = 1
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +112,10 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(folderPicker, "AudiogramFolderPicker")
     webView.addJavascriptInterface(ContentNameBridge(contentResolver), "AudiogramContentName")
 
+    val audioPermission = AudioPermissionBridge(this, webView)
+    audioPermissionBridge = audioPermission
+    webView.addJavascriptInterface(audioPermission, "AudiogramPermissions")
+
     val back = BackBridge(webView)
     backBridge = back
     webView.addJavascriptInterface(back, "AudiogramBack")
@@ -137,19 +148,43 @@ class MainActivity : TauriActivity() {
     mediaSessionBridge = null
     folderPickerBridge = null
     backBridge = null
+    audioPermissionBridge = null
     super.onDestroy()
+  }
+
+  private fun audioPermission(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+      Manifest.permission.READ_MEDIA_AUDIO
+    else
+      Manifest.permission.READ_EXTERNAL_STORAGE
+
+  private fun hasAudioPermission(): Boolean =
+    ContextCompat.checkSelfPermission(this, audioPermission()) == PackageManager.PERMISSION_GRANTED
+
+  /** "granted", "denied" or "pending"; read by [AudioPermissionBridge]. */
+  fun audioPermissionStatus(): String = when {
+    hasAudioPermission() -> "granted"
+    audioPermissionAnswered -> "denied"
+    else -> "pending"
+  }
+
+  @Suppress("DEPRECATION")
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode != PERMISSION_REQUEST_CODE) return
+    audioPermissionAnswered = true
+    audioPermissionBridge?.deliver(hasAudioPermission())
   }
 
   // Media-audio: watched folders read public storage via direct paths (audio
   // files under any public folder once granted). Notifications: the playback
   // media notification on 13+.
   private fun requestRuntimePermissions() {
-    val wanted = mutableListOf(
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        Manifest.permission.READ_MEDIA_AUDIO
-      else
-        Manifest.permission.READ_EXTERNAL_STORAGE,
-    )
+    val wanted = mutableListOf(audioPermission())
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       wanted.add(Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -158,7 +193,7 @@ class MainActivity : TauriActivity() {
       ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
     }
     if (missing.isNotEmpty()) {
-      ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1)
+      ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
     }
   }
 }

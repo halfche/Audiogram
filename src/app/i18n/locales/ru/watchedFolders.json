@@ -42,5 +42,8 @@
   "exportWorkspaceDone": "Пространство экспортировано",
   "importWorkspace": "Восстановить из JSON",
   "importWorkspaceDesc": "Импортировать плейлисты и треки из файла audiogram-workspace.json",
-  "importWorkspaceDone": "Восстановлено плейлистов: {playlists} (треков: {tracks})"
+  "importWorkspaceDone": "Восстановлено плейлистов: {playlists} (треков: {tracks})",
+  "deviceStorage": "Внутренняя память",
+  "deviceScanStarted": "Ищем музыку на устройстве…",
+  "deviceAccessDenied": "Разрешите доступ к музыке и аудио, чтобы импортировать ваши песни. Запрос повторится при следующем запуске, либо включите доступ в системных настройках приложения."
 }

@@ -22,6 +22,10 @@ import {
   pickAndroidFolderTreeUri,
   treeUriToPath,
 } from "@/lib/android/folderPicker";
+import {
+  isAndroidPermissionBridgeAvailable,
+  waitForAudioPermission,
+} from "@/lib/android/audioPermission";
 import { invalidateLibraryData } from "@/queries/library.queries";
 import { formatError } from "@/lib/errors";
 
@@ -30,6 +34,9 @@ const activeWatchers = new Map<string, VoidFunction>();
 /** Fallback when the SAF picker bridge is unavailable (outdated APK, web
  *  preview): the public Music directory, readable via direct paths. */
 const ANDROID_MUSIC_DIR = "/storage/emulated/0/Music";
+
+/** First-run import scans the whole internal storage, not just Music/. */
+const ANDROID_STORAGE_ROOT = "/storage/emulated/0";
 
 /**
  * The watchers are app-wide: App owns them (init, stopAllWatchers), any other
@@ -280,8 +287,44 @@ export function useWatchedFolders() {
     store.updateFolderStatus(folder.id, folder.status, { fileCount: count });
   }
 
+  /**
+   * First launch on Android: wait for the audio permission the shell asks for,
+   * then add the whole internal storage as a watched folder and scan it, so the
+   * user's music appears without any manual setup. Runs once; an install that
+   * already has folders (an upgrade) is left alone.
+   */
+  async function importDeviceMusicOnFirstRun() {
+    if (!IS_MOBILE || store.deviceImportDone) return;
+    if (store.folders.length > 0) {
+      store.deviceImportDone = true;
+      return;
+    }
+    if (!isAndroidPermissionBridgeAvailable()) return;
+
+    const granted = await waitForAudioPermission();
+    if (!granted) {
+      // Left unset on purpose: the next launch asks again.
+      toaster.add({ title: t("watchedFolders.deviceAccessDenied"), color: "warning" });
+      return;
+    }
+
+    store.deviceImportDone = true;
+    const result = store.addFolder(ANDROID_STORAGE_ROOT, { name: t("watchedFolders.deviceStorage") });
+    if (!result.ok) return;
+
+    const folder = store.folders[store.folders.length - 1];
+    toaster.add({ title: t("watchedFolders.deviceScanStarted"), color: "info" });
+    await scanFolder(folder);
+    await startFolderWatcher(folder);
+  }
+
   async function init() {
-    if (store.folders.length === 0) return;
+    if (store.folders.length === 0) {
+      await importDeviceMusicOnFirstRun();
+      return;
+    }
+    // Existing installs never get the automatic device import.
+    if (IS_MOBILE) store.deviceImportDone = true;
 
     if (autoScanOnStartup.value) {
       await scanAllFolders();

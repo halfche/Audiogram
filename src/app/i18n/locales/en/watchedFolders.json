@@ -42,5 +42,8 @@
   "exportWorkspaceDone": "Workspace exported",
   "importWorkspace": "Restore workspace JSON",
   "importWorkspaceDesc": "Restore playlists and track mappings from an audiogram-workspace.json file",
-  "importWorkspaceDone": "Restored {playlists} playlists ({tracks} track entries)"
+  "importWorkspaceDone": "Restored {playlists} playlists ({tracks} track entries)",
+  "deviceStorage": "Internal storage",
+  "deviceScanStarted": "Scanning your device for music…",
+  "deviceAccessDenied": "Allow access to music and audio to import your songs. You'll be asked again next time the app starts, or enable it in the app's system settings."
 }
