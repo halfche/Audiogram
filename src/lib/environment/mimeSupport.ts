@@ -1,5 +1,6 @@
 import type { AudioMimeKey, ImageMimeKey, MimeSupport, SupportLevel } from "@/types/media";
 import { AUDIO_MIME_TYPES, IMAGE_MIME_TYPES } from "@/types/media";
+import { IS_ANDROID } from "@/lib/environment/userAgent";
 
 export const VALID_AUDIO_EXTENSIONS = new Set<string>(
   Object.keys(AUDIO_MIME_TYPES).filter(key => !key.includes("-")),
@@ -56,7 +57,22 @@ export const isValidAudioMimeType = (mimeType: string): boolean => {
   return VALID_AUDIO_MIME_TYPES.has(baseMime);
 };
 
+// The Android app imports MP3 files only.
+const ANDROID_IMPORT_EXTENSIONS = new Set(["mp3"]);
+const ANDROID_IMPORT_MIME_TYPES = new Set(["audio/mpeg", "audio/mp3"]);
+
+const isAndroidImportItem = (name: string, mimeType?: string): boolean => {
+  const dot = name.lastIndexOf(".");
+  const ext = dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
+  // A real extension decides on its own; the MIME type only covers names without one.
+  if (ext) return ANDROID_IMPORT_EXTENSIONS.has(ext);
+  const baseMime = mimeType?.split(";")[0].trim().toLowerCase() ?? "";
+  return ANDROID_IMPORT_MIME_TYPES.has(baseMime);
+};
+
 export const isValidImportItem = (name: string, mimeType?: string): boolean => {
+  if (IS_ANDROID) return isAndroidImportItem(name, mimeType);
+
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
 
   if (isValidAudioExtension(ext)) return true;

@@ -16,6 +16,7 @@ vi.mock("@/queries/library.queries", () => ({
 }));
 
 vi.mock("@/lib/environment/userAgent", () => ({
+  IS_ANDROID: false,
   IS_TAURI: false,
   IS_MOBILE: false,
   IS_WINDOWS: false,

@@ -5,6 +5,7 @@ const listenMock = vi.hoisted(() => vi.fn());
 const platformCapsMock = vi.hoisted(() => ({ hasFs: true }));
 
 vi.mock("@/lib/environment/userAgent", () => ({
+  IS_ANDROID: false,
   IS_TAURI: true,
   IS_MOBILE: false,
   IS_WINDOWS: false,
