@@ -37,10 +37,39 @@ jobs:
             echo "value=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # Creates the release up front so each platform job can attach its files to
+  # it. Builds run after this, so a failed build leaves an empty release that
+  # the next run reuses (it is not published before the builds start).
+  release:
     needs: meta
+    runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
+    steps:
+      - name: Create release if missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+          else
+            flags=()
+            if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --title "AudioGram $GITHUB_REF_NAME" \
+              --notes "" \
+              "${flags[@]}"
+          fi
+
+  build:
+    needs: [meta, release]
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -110,17 +139,18 @@ jobs:
             -exec cp -v {} release-files/ \;
           ls -l release-files
 
-      - uses: actions/upload-artifact@v5
-        with:
-          name: release-${{ matrix.platform }}
-          path: release-files/*
-          if-no-files-found: error
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
+
 
   android:
-    needs: meta
+    needs: [meta, release]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     env:
       NDK_VERSION: 27.2.12479018
     steps:
@@ -214,17 +244,18 @@ jobs:
           cp -v "$src" "$dest"
           echo "path=$dest" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v5
-        with:
-          name: release-android
-          path: ${{ steps.apk.outputs.path }}
-          if-no-files-found: error
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" --clobber
+
 
   arch:
-    needs: meta
+    needs: [meta, release]
     runs-on: ubuntu-22.04
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -251,43 +282,8 @@ jobs:
       - name: Stage Arch files
         run: cp packaging/arch/PKGBUILD arch-dist/
 
-      - uses: actions/upload-artifact@v5
-        with:
-          name: release-arch
-          path: arch-dist/*
-          if-no-files-found: error
-
-  # Runs only when every build above succeeded, so a failed platform never
-  # leaves a half-populated public release behind.
-  publish:
-    needs: [meta, build, android, arch]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          pattern: release-*
-          path: release-files
-          merge-multiple: true
-
-      - name: Publish release
-        shell: bash
+      - name: Upload to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          ls -l release-files
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
-          else
-            flags=()
-            if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
-              flags+=(--prerelease)
-            fi
-            gh release create "$GITHUB_REF_NAME" release-files/* \
-              --verify-tag \
-              --title "AudioGram $GITHUB_REF_NAME" \
-              --notes "" \
-              "${flags[@]}"
-          fi
+          gh release upload "$GITHUB_REF_NAME" arch-dist/* --clobber
