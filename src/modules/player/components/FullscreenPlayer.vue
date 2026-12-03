@@ -229,7 +229,7 @@ const handleOverlayClick = () => {
 <template>
   <Teleport to="body">
     <section
-      class="fixed inset-0 z-(--z-fullscreen) flex h-screen w-screen flex-col overflow-hidden select-none transition-colors duration-500"
+      class="fixed inset-0 z-(--z-fullscreen) flex h-screen w-screen flex-col overflow-hidden select-none transition-colors duration-500 supports-[height:100dvh]:h-dvh pt-[env(safe-area-inset-top,0px)] pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)]"
       :class="isLightGraphic ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-950 text-white'"
       role="dialog"
       aria-modal="true"
