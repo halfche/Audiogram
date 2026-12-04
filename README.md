@@ -2,7 +2,7 @@
   <img src="./public/icon.svg" alt="Audiogram logo" width="96">
   <h1>Audiogram</h1>
   <p><strong>Free, open-source music player for your own library: local files, Navidrome and YouTube in one app.</strong></p>
-  <p>Windows · macOS · Linux · Android · Web (PWA)</p>
+  <p>Windows · Linux · Android · Web (PWA)</p>
 
   <p>
     <a href="https://github.com/halfche/Audiogram/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/halfche/Audiogram?label=release"></a>
@@ -72,18 +72,18 @@ Lyrics: LRC. Chapters: CUE.
 | Platform | Local files | Navidrome | YouTube | Notes |
 | --- | :-: | :-: | :-: | --- |
 | Windows (x64) | yes | yes | yes | installer, auto-update, tray, thumbbar |
-| macOS (Intel + Apple Silicon) | yes | yes | yes | universal build |
-| Linux (x64) | yes | yes | yes | AppImage |
-| Android (arm64) | yes | yes | yes | APK, background playback |
+| Linux (x64) | yes | yes | yes | AppImage, Arch Linux package (`.pkg.tar.zst`) |
+| Android (arm64) | MP3 only | yes | yes | APK, background playback, imports music on first launch |
 | Web / PWA | yes | no | no | files are stored in the browser (OPFS), works offline |
+
+macOS is not supported in the current releases.
 
 ## Download
 
 Get the latest build from the [Releases page](https://github.com/halfche/Audiogram/releases/latest):
 
 - Windows: `Audiogram_x.y.z_x64-setup.exe`
-- macOS: `Audiogram_universal.app.tar.gz` (or the `.dmg` if present)
-- Linux: `Audiogram_x.y.z_amd64.AppImage`
+- Linux: `Audiogram_x.y.z_amd64.AppImage`, or the Arch Linux package `audiogram-x.y.z-1-x86_64.pkg.tar.zst`
 - Android: `Audiogram_x.y.z_aarch64.apk`
 - Browser: [open the web version](https://audiogram-58l.pages.dev), nothing to install
 
@@ -132,7 +132,7 @@ pnpm tauri android dev  # Android (needs Android SDK + NDK)
 
 - LAN sync of the library between devices, without a server
 - Portable Windows build
-- Code signing for Windows and macOS builds
+- Code signing for Windows builds
 
 Found a bug or have an idea? [Open an issue](https://github.com/halfche/Audiogram/issues).
 
