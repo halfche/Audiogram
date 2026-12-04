@@ -1,6 +1,6 @@
 [package]
 name = "audiogram"
-version = "1.0.16"
+version = "1.0.17"
 description = "Local Audio Player"
 authors = ["Eg0r0k"]
 edition = "2021"
