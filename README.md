@@ -71,8 +71,8 @@ Lyrics: LRC. Chapters: CUE.
 
 | Platform | Local files | Navidrome | YouTube | Notes |
 | --- | :-: | :-: | :-: | --- |
-| Windows (x64) | yes | yes | yes | installer, auto-update, tray, thumbbar |
-| Linux (x64) | yes | yes | yes | AppImage, Arch Linux package (`.pkg.tar.zst`) |
+| Windows (x64) | yes | yes | yes | installer (`.exe`, `.msi`), auto-update, tray, thumbbar |
+| Linux (x64) | yes | yes | yes | AppImage, `.deb`, `.rpm`, Arch Linux package (`.pkg.tar.zst`) |
 | Android (arm64) | MP3 only | yes | yes | APK, background playback, imports music on first launch |
 | Web / PWA | yes | no | no | files are stored in the browser (OPFS), works offline |
 
@@ -82,8 +82,8 @@ macOS is not supported in the current releases.
 
 Get the latest build from the [Releases page](https://github.com/halfche/Audiogram/releases/latest):
 
-- Windows: `Audiogram_x.y.z_x64-setup.exe`
-- Linux: `Audiogram_x.y.z_amd64.AppImage`, or the Arch Linux package `audiogram-x.y.z-1-x86_64.pkg.tar.zst`
+- Windows: `Audiogram_x.y.z_x64-setup.exe` (installer) or `Audiogram_x.y.z_x64_en-US.msi`
+- Linux: `Audiogram_x.y.z_amd64.AppImage`, `Audiogram_x.y.z_amd64.deb`, `Audiogram-x.y.z-1.x86_64.rpm`, or the Arch package `audiogram-x.y.z-1-x86_64.pkg.tar.zst`
 - Android: `Audiogram_x.y.z_aarch64.apk`
 - Browser: [open the web version](https://audiogram-58l.pages.dev), nothing to install
 
