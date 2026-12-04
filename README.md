@@ -72,7 +72,7 @@ Lyrics: LRC. Chapters: CUE.
 | Platform | Local files | Navidrome | YouTube | Notes |
 | --- | :-: | :-: | :-: | --- |
 | Windows (x64) | yes | yes | yes | installer (`.exe`, `.msi`), auto-update, tray, thumbbar |
-| Linux (x64) | yes | yes | yes | AppImage, `.deb`, `.rpm`, Arch Linux package (`.pkg.tar.zst`) |
+| Linux (x64) | yes | yes | yes | `.appimage`, `.deb`, `.rpm`, `.pkg.tar.zst` |
 | Android (arm64) | MP3 only | yes | yes | APK, background playback, imports music on first launch |
 | Web / PWA | yes | no | no | files are stored in the browser (OPFS), works offline |
 
