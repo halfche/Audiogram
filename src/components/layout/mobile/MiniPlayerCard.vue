@@ -57,12 +57,15 @@
         </span>
       </div>
 
-      <div class="flex items-center gap-1 shrink-0">
+      <div class="flex items-center gap-0.5 shrink-0">
         <slot name="actions">
+          <span class="flex size-9 items-center justify-center text-white/90">
+            <IconSparkles class="size-5" />
+          </span>
           <span class="flex size-10 items-center justify-center text-white">
             <IconPlay class="size-6" />
           </span>
-          <span class="flex size-10 items-center justify-center text-white">
+          <span class="flex size-9 items-center justify-center text-white">
             <IconPlaylist class="size-5" />
           </span>
         </slot>
@@ -78,6 +81,7 @@ import { TOUCH_MARQUEE_LOOPS } from "@/components/ui/marquee/marqueeMotion";
 import MiniPlayerProgress from "./MiniPlayerProgress.vue";
 import IconPlaylist from "~icons/tabler/playlist";
 import IconPlay from "~icons/tabler/player-play-filled";
+import IconSparkles from "~icons/tabler/sparkles";
 
 // The neighbour cards are dimmed previews: plain truncated text there saves
 // two marquees (a ResizeObserver and layout reads each) per card on every

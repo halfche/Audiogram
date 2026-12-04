@@ -22,6 +22,7 @@
     </TooltipProvider>
     <WhatsNewDialog />
     <DialogHost />
+    <VisualizerPickerSheet />
     <FullscreenPlayer
       v-if="visualizerStore.isFullscreenOpen"
       @close="visualizerStore.closeFullscreen()"
@@ -78,6 +79,7 @@ import { useExternalLinkInterceptor } from "@/composables/useExternalLinkInterce
 import { usePlayerStore } from "@/modules/player/store/player.store";
 import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import FullscreenPlayer from "@/modules/player/components/FullscreenPlayer.vue";
+import VisualizerPickerSheet from "@/modules/player/components/visualizer/VisualizerPickerSheet.vue";
 import { useCssVar, useEventListener } from "@vueuse/core";
 import NetworkStatusToast from "@/components/NetworkStatusToast.vue";
 import { getLogger } from "@/lib/logger";

@@ -5,11 +5,12 @@
         variant="ghost"
         color="muted"
         size="icon-lg"
-        :class="[fullPlayerGhostHover, 'rounded-full', visualizerStore.isFullscreenOpen && fullPlayerGhostActive]"
-        :aria-label="$t('player.graphicMode')"
+        :class="[fullPlayerGhostHover, 'rounded-full bg-white/10 text-white', visualizerStore.isFullscreenOpen && fullPlayerGhostActive]"
+        :aria-label="$t('player.openGraphicFullscreen')"
+        :title="$t('player.openGraphicFullscreen')"
         @click.stop="visualizerStore.toggleFullscreen('graphic')"
       >
-        <IconSparkles class="size-6" />
+        <IconSparkles class="size-5.5" />
       </Button>
       <Button
         variant="ghost"

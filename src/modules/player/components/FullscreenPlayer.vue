@@ -24,6 +24,13 @@ import {
   type VisualizerCategory,
 } from "@/modules/player/lib/visualizer-modes";
 import IconX from "~icons/tabler/x";
+import IconMenu2 from "~icons/tabler/menu-2";
+import IconChevronDown from "~icons/tabler/chevron-down";
+import IconChevronLeft from "~icons/tabler/chevron-left";
+import IconChevronRight from "~icons/tabler/chevron-right";
+import IconDice5 from "~icons/tabler/dice-5";
+import IconSun from "~icons/tabler/sun";
+import IconMoon from "~icons/tabler/moon";
 import IconShuffle from "~icons/tabler/arrows-shuffle-2";
 import IconPlayerTrackPrevFilled from "~icons/tabler/player-track-prev-filled";
 import IconPlayerTrackNextFilled from "~icons/tabler/player-track-next-filled";
@@ -49,11 +56,35 @@ const emit = defineEmits<{
   close: [];
 }>();
 
+const isModeMenuOpen = ref(false);
+const isMinimalPlayer = ref(false);
+const spinnerTurns = ref(0);
+const modeMenuContainerRef = useTemplateRef<HTMLElement>("modeMenuContainerRef");
+
+const toggleModeMenu = () => {
+  isModeMenuOpen.value = !isModeMenuOpen.value;
+};
+
+const closeModeMenu = () => {
+  isModeMenuOpen.value = false;
+};
+
+const toggleMinimalPlayer = () => {
+  isMinimalPlayer.value = !isMinimalPlayer.value;
+  spinnerTurns.value += 1;
+};
+
 // Mounted only while open, so the handler's lifetime is the overlay's: the
-// Android back button and Escape dismiss it instead of leaving the app.
+// Android back button and Escape dismiss the open menu first, then the overlay.
 registerOverlayBackHandler({
   depth: () => 1,
-  back: () => emit("close"),
+  back: () => {
+    if (isModeMenuOpen.value) {
+      closeModeMenu();
+      return;
+    }
+    emit("close");
+  },
 });
 
 const { track, libraryTrack, coverUrl } = useCurrentTrackCover();
@@ -78,18 +109,35 @@ const { chapters } = useCurrentTrackChapters();
 
 const hubRef = useTemplateRef<HTMLElement>("hubRef");
 const hubRadius = ref(195);
+const effectiveCenterRadius = computed(() => (isMinimalPlayer.value ? 120 : hubRadius.value));
+const spinnerRingStyle = computed(() => ({
+  transform: `rotate(${spinnerTurns.value * 360}deg)`,
+}));
 let hubObserver: ResizeObserver | null = null;
 
 const updateHubRadius = () => {
   const el = hubRef.value;
-  if (!el) return;
+  if (!el || isMinimalPlayer.value) return;
   const rect = el.getBoundingClientRect();
   hubRadius.value = Math.max(150, Math.min(255, Math.min(rect.width, rect.height) * 0.42));
 };
 
 const handleKeyDown = (event: KeyboardEvent) => {
   if (event.key === "Escape") {
+    if (isModeMenuOpen.value) {
+      closeModeMenu();
+      return;
+    }
     emit("close");
+  }
+};
+
+const handleDocumentPointerDown = (event: PointerEvent) => {
+  if (!isModeMenuOpen.value) return;
+  const container = modeMenuContainerRef.value;
+  const target = event.target as Node | null;
+  if (container && target && !container.contains(target)) {
+    closeModeMenu();
   }
 };
 
@@ -100,12 +148,14 @@ onMounted(() => {
     hubObserver.observe(hubRef.value);
   }
   window.addEventListener("keydown", handleKeyDown);
+  document.addEventListener("pointerdown", handleDocumentPointerDown);
 });
 
 onUnmounted(() => {
   hubObserver?.disconnect();
   hubObserver = null;
   window.removeEventListener("keydown", handleKeyDown);
+  document.removeEventListener("pointerdown", handleDocumentPointerDown);
 });
 
 const selectedCategory = ref<VisualizerCategory>(getVisualizerCategory(visualizerStore.mode));
@@ -114,6 +164,15 @@ watch(
   () => visualizerStore.mode,
   (mode) => {
     selectedCategory.value = getVisualizerCategory(mode);
+  },
+);
+
+watch(
+  () => visualizerStore.fullscreenTab,
+  (tab) => {
+    if (tab !== "graphic") {
+      closeModeMenu();
+    }
   },
 );
 
@@ -177,6 +236,17 @@ const glassPillClass = computed(() => {
   return isLightGraphic.value
     ? "border-white/80 bg-white/50 text-zinc-800 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_8px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]"
     : "border-white/18 bg-white/[0.09] text-white/90 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_8px_32px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.2)]";
+});
+
+const menuPanelClass = computed(() => {
+  if (isClassic.value) {
+    return isLightGraphic.value
+      ? "border-zinc-300 bg-white text-zinc-900 shadow-lg"
+      : "border-zinc-800 bg-zinc-900 text-white shadow-xl";
+  }
+  return isLightGraphic.value
+    ? "border-white/85 bg-white/78 text-zinc-900 backdrop-blur-2xl backdrop-saturate-180 shadow-[0_20px_56px_-12px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.95)]"
+    : "border-white/20 bg-zinc-950/75 text-white/95 backdrop-blur-2xl backdrop-saturate-180 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.22)]";
 });
 
 const activeSyncedLine = computed(() => {
@@ -290,18 +360,18 @@ const handleOverlayClick = () => {
           :mode="visualizerStore.mode"
           variant="fullscreen"
           :accent-color="effectiveAccent"
-          :center-radius="hubRadius"
+          :center-radius="effectiveCenterRadius"
         />
       </div>
 
       <!-- Top Bar: Track / Graphic Quick Toggles + Mode Switcher + Exit -->
-      <header class="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-8">
-        <div class="flex min-w-0 items-center gap-2">
+      <header class="relative z-20 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-6 sm:py-3.5 md:px-8 md:py-4">
+        <div class="flex min-w-0 items-center gap-1 sm:gap-2">
           <div
             v-if="visualizerStore.fullscreenTab === 'lyrics'"
             class="flex min-w-0 flex-col"
           >
-            <span class="truncate text-base font-bold sm:text-lg">
+            <span class="truncate text-sm font-bold sm:text-lg">
               {{ track?.title }}
             </span>
             <span class="truncate text-xs font-medium text-white/70 sm:text-sm">
@@ -311,277 +381,114 @@ const handleOverlayClick = () => {
           <template v-else>
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+              class="inline-flex size-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-xs font-medium transition-colors sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
               :class="[
                 glassPillClass,
                 visualizerStore.showLyricsOverlay ? 'ring-1 ring-primary/60' : 'opacity-75 hover:opacity-100',
               ]"
+              :aria-label="$t('player.lyricsOverlay')"
               :title="$t('player.lyricsOverlayToggle')"
               @click="visualizerStore.toggleLyricsOverlay()"
             >
               <IconSubtitles class="size-3.5 shrink-0" />
-              <span class="hidden whitespace-nowrap sm:inline">{{ $t("player.lyricsOverlay") }}</span>
+              <span class="hidden whitespace-nowrap md:inline">{{ $t("player.lyricsOverlay") }}</span>
             </button>
 
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+              class="inline-flex size-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-xs font-medium transition-colors sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
               :class="[
                 glassPillClass,
                 isClassic ? 'ring-1 ring-primary/60' : 'opacity-80 hover:opacity-100',
               ]"
+              :aria-label="$t('player.classicMode')"
               :title="$t('player.classicModeHint')"
               @click="visualizerStore.toggleClassicMode()"
             >
               <IconFeather class="size-3.5 shrink-0" />
-              <span class="hidden whitespace-nowrap sm:inline">{{ $t("player.classicMode") }}</span>
+              <span class="hidden whitespace-nowrap md:inline">{{ $t("player.classicMode") }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="inline-flex size-8 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-xs font-medium opacity-80 transition-colors hover:opacity-100 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
+              :class="glassPillClass"
+              :aria-label="$t('player.visualizerThemeToggle')"
+              :title="$t('player.visualizerThemeToggle')"
+              @click="visualizerStore.toggleTheme()"
+            >
+              <IconSun
+                v-if="isLightGraphic"
+                class="size-3.5 shrink-0"
+              />
+              <IconMoon
+                v-else
+                class="size-3.5 shrink-0"
+              />
+              <span class="hidden whitespace-nowrap lg:inline">
+                {{ isLightGraphic ? $t("player.visualizerLight") : $t("player.visualizerDark") }}
+              </span>
             </button>
           </template>
         </div>
 
         <div
-          class="flex items-center gap-1.5 rounded-full border p-1"
+          class="flex shrink-0 items-center gap-1 rounded-full border p-0.5 sm:gap-1.5 sm:p-1"
           :class="glassPillClass"
         >
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-all"
+            class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition-all sm:gap-1.5 sm:px-3.5 sm:text-xs"
             :class="visualizerStore.fullscreenTab === 'graphic'
               ? (isLightGraphic ? 'bg-zinc-950 text-white shadow-sm' : 'bg-white text-zinc-950 shadow-sm')
               : (isLightGraphic ? 'text-zinc-700 hover:bg-white/50 hover:text-zinc-950' : 'text-white/80 hover:bg-white/10 hover:text-white')"
             @click="visualizerStore.setFullscreenTab('graphic')"
           >
             <IconSparkles class="size-3.5 shrink-0" />
-            <span>{{ $t("player.graphicMode") }}</span>
+            <span class="hidden min-[380px]:inline">{{ $t("player.graphicMode") }}</span>
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-all"
+            class="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition-all sm:gap-1.5 sm:px-3.5 sm:text-xs"
             :class="visualizerStore.fullscreenTab === 'lyrics'
               ? 'bg-white text-zinc-950 shadow-sm'
               : (isLightGraphic ? 'text-zinc-700 hover:bg-white/50 hover:text-zinc-950' : 'text-white/80 hover:bg-white/10 hover:text-white')"
             @click="visualizerStore.setFullscreenTab('lyrics')"
           >
             <IconMicrophone2 class="size-3.5 shrink-0" />
-            <span>{{ $t("player.lyrics") }}</span>
+            <span class="hidden min-[380px]:inline">{{ $t("player.lyrics") }}</span>
           </button>
         </div>
 
         <Button
-          class="rounded-full border"
+          class="size-9 shrink-0 rounded-full border sm:size-10"
           :class="glassPillClass"
-          size="icon-lg"
+          size="icon-md"
           variant="ghost"
           :aria-label="$t('player.exitFullscreen')"
           @click="emit('close')"
         >
-          <IconX class="size-5" />
+          <IconX class="size-4.5 sm:size-5" />
         </Button>
       </header>
 
       <!-- Centered Glassmorphic Stage: Cover + Navigation Dock + Universal Liquid Glass Lyric Bar -->
       <div
         v-if="visualizerStore.fullscreenTab === 'graphic'"
-        class="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6"
+        class="relative z-10 flex min-h-0 flex-1 flex-col items-center px-3 transition-[padding] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-6"
+        :class="isMinimalPlayer ? 'pb-1.5 sm:pb-2' : 'pb-0'"
       >
         <div
-          ref="hubRef"
-          class="flex w-full max-w-md flex-col items-center text-center"
-        >
-          <!-- Optical Frosted Glass Bezel Holding Album Artwork -->
-          <div
-            class="rounded-3xl border p-2.5 transition-transform duration-75 ease-out will-change-transform motion-reduce:transform-none!"
-            :class="[
-              isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-150',
-              isLightGraphic ? 'border-white/80 bg-white/45' : 'border-white/22 bg-white/[0.09]',
-            ]"
-            :style="coverFrameStyle"
-          >
-            <div class="aspect-square w-44 overflow-hidden rounded-2xl bg-zinc-900/30 sm:w-52 xl:w-60">
-              <NuxtImage
-                v-slot="{ imgAttrs, isLoaded, src }"
-                :src="coverUrl"
-                fallback-src="/img/fallback.svg"
-                :alt="track?.title ?? ''"
-                custom
-              >
-                <img
-                  :key="src"
-                  v-bind="imgAttrs"
-                  :src="src"
-                  :alt="track?.title ?? ''"
-                  draggable="false"
-                  class="size-full object-cover transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:scale-100"
-                  :class="isLoaded ? 'scale-100 opacity-100' : 'scale-[1.02] opacity-0'"
-                >
-              </NuxtImage>
-            </div>
-          </div>
+          class="basis-0 grow"
+          aria-hidden="true"
+        />
 
-          <!-- Unified Frosted Glass Track & Navigation Dock -->
-          <div
-            class="mt-4 w-full max-w-sm rounded-3xl border px-5 py-4"
-            :class="[
-              isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-150',
-              isLightGraphic
-                ? 'border-white/85 bg-white/60 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)]'
-                : 'border-white/18 bg-white/[0.09] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.22)]',
-            ]"
-          >
-            <div class="w-full px-1">
-              <h2
-                class="truncate text-lg font-bold tracking-tight text-balance sm:text-xl"
-                :class="isLightGraphic ? 'text-zinc-950' : 'text-white'"
-              >
-                {{ track?.title ?? $t("player.nothingPlayingTitle") }}
-              </h2>
-              <p
-                class="mt-0.5 truncate text-xs font-medium sm:text-sm"
-                :class="isLightGraphic ? 'text-zinc-700' : 'text-white/75'"
-              >
-                {{ track?.artist ?? $t("player.nothingPlayingSub") }}
-              </p>
-            </div>
-
-            <div
-              class="mt-3.5 w-full px-0.5"
-              :class="[
-                isLightGraphic
-                  ? '[--range-bg:rgba(24,24,27,0.14)] [--range-bg-hover:rgba(24,24,27,0.22)] [--range-filled:#18181b]'
-                  : '[--range-bg:rgba(255,255,255,0.2)] [--range-bg-hover:rgba(255,255,255,0.32)] [--range-filled:#ffffff]',
-                { 'pointer-events-none opacity-45': !playerStore.canSeek },
-              ]"
-            >
-              <RangeSelector
-                :model-value="displayProgress"
-                :step="1000 / 60 / 1000"
-                :keyboard-step="5"
-                :min="0"
-                :max="100"
-                :duration="playerStore.duration ?? 0"
-                :chapters="chapters"
-                :use-transform="true"
-                :with-transition="false"
-                :disable-transition="!isTransitionEnabled"
-                :disabled="!playerStore.canSeek"
-                @mousedown="onScrubStart"
-                @scrub="onScrub"
-                @mouseup="onScrubEnd"
-              />
-              <div
-                class="mt-1.5 flex items-center justify-between text-xs font-medium tabular-nums"
-                :class="isLightGraphic ? 'text-zinc-700' : 'text-white/70'"
-              >
-                <span>{{ formattedCurrentTime }}</span>
-                <span>{{ formattedDuration }}</span>
-              </div>
-            </div>
-
-            <div class="mt-2.5 flex items-center justify-center gap-2 sm:gap-3">
-              <Button
-                class="rounded-full"
-                size="icon-md"
-                variant="ghost"
-                :class="[
-                  isLightGraphic
-                    ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
-                    : 'text-white/80 hover:bg-white/15 hover:text-white',
-                  { 'text-primary!': queueStore.isShuffled },
-                ]"
-                :aria-label="$t('player.shuffle')"
-                @click="queueStore.toggleShuffle()"
-              >
-                <IconShuffle class="size-4.5" />
-              </Button>
-
-              <Button
-                class="rounded-full"
-                :class="isLightGraphic
-                  ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
-                  : 'text-white/90 hover:bg-white/15 hover:text-white'"
-                size="icon-md"
-                variant="ghost"
-                :disabled="!queueStore.hasPrevious"
-                :aria-label="$t('player.previousTrack')"
-                @click="queueStore.previous()"
-              >
-                <IconPlayerTrackPrevFilled class="size-5" />
-              </Button>
-
-              <PlayButton
-                class="size-11 min-w-11 border shadow-lg"
-                :class="isLightGraphic
-                  ? 'border-zinc-900/15 bg-zinc-950 text-white hover:bg-zinc-800'
-                  : 'border-white/30 bg-white/90 text-zinc-950 hover:bg-white'"
-                :icon-size="32"
-              />
-
-              <Button
-                class="rounded-full"
-                :class="isLightGraphic
-                  ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
-                  : 'text-white/90 hover:bg-white/15 hover:text-white'"
-                size="icon-md"
-                variant="ghost"
-                :disabled="!queueStore.hasNext"
-                :aria-label="$t('player.nextTrack')"
-                @click="queueStore.next()"
-              >
-                <IconPlayerTrackNextFilled class="size-5" />
-              </Button>
-
-              <Button
-                class="rounded-full"
-                size="icon-md"
-                variant="ghost"
-                :class="[
-                  isLightGraphic
-                    ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
-                    : 'text-white/80 hover:bg-white/15 hover:text-white',
-                  { 'text-primary!': queueStore.repeatMode !== 'off' },
-                ]"
-                :aria-label="$t('player.repeat')"
-                @click="queueStore.toggleRepeat()"
-              >
-                <IconRepeatOnce
-                  v-if="queueStore.repeatMode === 'one'"
-                  class="size-4.5"
-                />
-                <IconRepeat
-                  v-else
-                  class="size-4.5"
-                />
-              </Button>
-
-              <Button
-                v-if="libraryTrack"
-                class="rounded-full"
-                :class="isLightGraphic
-                  ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
-                  : 'text-white/80 hover:bg-white/15 hover:text-white'"
-                size="icon-md"
-                variant="ghost"
-                :aria-label="libraryTrack.isLiked ? $t('player.unlike') : $t('player.like')"
-                @click="toggleLike"
-              >
-                <IconHeartFilled
-                  v-if="libraryTrack.isLiked"
-                  class="size-4.5 text-primary"
-                />
-                <IconHeart
-                  v-else
-                  class="size-4.5"
-                />
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Universal Liquid Glass Lyric Strip (Works with ALL visualizers when toggled ON) -->
+        <!-- Universal Liquid Glass Lyric Strip (above dock in minimal mode) -->
         <div
           v-if="visualizerStore.showLyricsOverlay && track"
-          class="mt-3.5 flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 transition-all duration-300"
+          class="flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 transition-[margin,opacity,background-color] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]"
           :class="[
+            isMinimalPlayer ? 'order-1 mb-3 mt-0' : 'order-3 mt-3.5 mb-0',
             isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-180',
             isLightGraphic
               ? 'border-white/90 bg-white/58 text-zinc-950 shadow-[0_12px_36px_rgba(15,23,42,0.12),inset_0_1px_1px_rgba(255,255,255,0.95)]'
@@ -630,6 +537,423 @@ const handleOverlayClick = () => {
             </button>
           </div>
         </div>
+
+        <div
+          ref="hubRef"
+          class="order-2 flex w-full max-w-md flex-col items-center text-center"
+        >
+          <!-- Optical Frosted Glass Bezel Holding Album Artwork (smooth fade & collapse) -->
+          <div
+            class="grid w-full justify-items-center transition-[grid-template-rows,opacity,transform,margin] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-opacity landscape-short:hidden"
+            :class="isMinimalPlayer
+              ? 'pointer-events-none mt-0 grid-rows-[0fr] scale-90 opacity-0'
+              : '-mt-8 grid-rows-[1fr] scale-100 opacity-100'"
+            :aria-hidden="isMinimalPlayer"
+          >
+            <div class="min-h-0 overflow-hidden px-8 sm:px-12">
+              <div class="pt-6 pb-3 sm:pt-8 sm:pb-4 [@media(max-height:560px)]:pt-4 [@media(max-height:560px)]:pb-2">
+                <div
+                  class="rounded-3xl border p-2 transition-transform duration-75 ease-out will-change-transform motion-reduce:transform-none! sm:p-2.5"
+                  :class="[
+                    isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-150',
+                    isLightGraphic ? 'border-white/80 bg-white/45' : 'border-white/22 bg-white/[0.09]',
+                  ]"
+                  :style="coverFrameStyle"
+                >
+                  <div class="aspect-square w-36 overflow-hidden rounded-2xl bg-zinc-900/30 sm:w-48 md:w-52 xl:w-60 [@media(max-height:700px)]:w-32 [@media(max-height:560px)]:w-24">
+                    <NuxtImage
+                      v-slot="{ imgAttrs, isLoaded, src }"
+                      :src="coverUrl"
+                      fallback-src="/img/fallback.svg"
+                      :alt="track?.title ?? ''"
+                      custom
+                    >
+                      <img
+                        :key="src"
+                        v-bind="imgAttrs"
+                        :src="src"
+                        :alt="track?.title ?? ''"
+                        draggable="false"
+                        class="size-full object-cover transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:scale-100"
+                        :class="isLoaded ? 'scale-100 opacity-100' : 'scale-[1.02] opacity-0'"
+                      >
+                    </NuxtImage>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Unified Frosted Glass Track & Navigation Dock (pixel-matched radius 28px <-> 24px avoids 9999px snap) -->
+          <div
+            class="relative w-full overflow-hidden border transition-[max-width,border-radius,box-shadow,background-color] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            :class="[
+              isClassic ? '' : 'backdrop-blur-2xl backdrop-saturate-150',
+              isMinimalPlayer
+                ? 'max-w-[28rem] rounded-[28px]'
+                : 'max-w-[24rem] rounded-[24px]',
+              isLightGraphic
+                ? 'border-white/85 bg-white/60 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)]'
+                : 'border-white/18 bg-white/[0.09] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.22)]',
+            ]"
+          >
+            <!-- Minimal Single-Row Bar -->
+            <div
+              class="grid transition-[grid-template-rows,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-opacity"
+              :class="isMinimalPlayer
+                ? 'grid-rows-[1fr] opacity-100'
+                : 'pointer-events-none grid-rows-[0fr] opacity-0'"
+              :aria-hidden="!isMinimalPlayer"
+              :inert="!isMinimalPlayer"
+            >
+              <div class="min-h-0 overflow-hidden">
+                <div class="flex items-center gap-2 px-3.5 py-2">
+                  <div class="min-w-0 flex-1 pl-1 text-left">
+                    <h2
+                      class="truncate text-xs font-bold tracking-tight sm:text-sm"
+                      :class="isLightGraphic ? 'text-zinc-950' : 'text-white'"
+                    >
+                      {{ track?.title ?? $t("player.nothingPlayingTitle") }}
+                    </h2>
+                    <p
+                      class="truncate text-[11px] font-medium"
+                      :class="isLightGraphic ? 'text-zinc-700' : 'text-white/70'"
+                    >
+                      {{ track?.artist ?? $t("player.nothingPlayingSub") }}
+                    </p>
+                  </div>
+
+                  <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+                    <Button
+                      class="rounded-full"
+                      :class="isLightGraphic
+                        ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/90 hover:bg-white/15 hover:text-white'"
+                      size="icon-sm"
+                      variant="ghost"
+                      :disabled="!queueStore.hasPrevious"
+                      :aria-label="$t('player.previousTrack')"
+                      @click="queueStore.previous()"
+                    >
+                      <IconPlayerTrackPrevFilled class="size-4" />
+                    </Button>
+
+                    <PlayButton
+                      class="size-9 min-w-9 border shadow-md"
+                      :class="isLightGraphic
+                        ? 'border-zinc-900/15 bg-zinc-950 text-white hover:bg-zinc-800'
+                        : 'border-white/30 bg-white/90 text-zinc-950 hover:bg-white'"
+                      :icon-size="24"
+                    />
+
+                    <Button
+                      class="rounded-full"
+                      :class="isLightGraphic
+                        ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/90 hover:bg-white/15 hover:text-white'"
+                      size="icon-sm"
+                      variant="ghost"
+                      :disabled="!queueStore.hasNext"
+                      :aria-label="$t('player.nextTrack')"
+                      @click="queueStore.next()"
+                    >
+                      <IconPlayerTrackNextFilled class="size-4" />
+                    </Button>
+
+                    <Button
+                      v-if="libraryTrack"
+                      class="hidden rounded-full sm:inline-flex"
+                      :class="isLightGraphic
+                        ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/80 hover:bg-white/15 hover:text-white'"
+                      size="icon-sm"
+                      variant="ghost"
+                      :aria-label="libraryTrack.isLiked ? $t('player.unlike') : $t('player.like')"
+                      @click="toggleLike"
+                    >
+                      <IconHeartFilled
+                        v-if="libraryTrack.isLiked"
+                        class="size-3.5 text-primary"
+                      />
+                      <IconHeart
+                        v-else
+                        class="size-3.5"
+                      />
+                    </Button>
+
+                    <button
+                      type="button"
+                      class="relative ml-0.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors active:scale-95"
+                      :class="isLightGraphic
+                        ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/90 hover:bg-white/15 hover:text-white'"
+                      :aria-pressed="isMinimalPlayer"
+                      :aria-label="$t('player.expandPlayer')"
+                      :title="$t('player.expandPlayer')"
+                      @click="toggleMinimalPlayer"
+                    >
+                      <svg
+                        class="pointer-events-none absolute inset-0 size-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                        :style="spinnerRingStyle"
+                        viewBox="0 0 32 32"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="16"
+                          cy="16"
+                          r="14"
+                          stroke="currentColor"
+                          stroke-opacity="0.22"
+                          stroke-width="1.5"
+                        />
+                        <circle
+                          cx="16"
+                          cy="16"
+                          r="14"
+                          :stroke="effectiveAccent"
+                          stroke-width="1.75"
+                          stroke-linecap="round"
+                          stroke-dasharray="26 62"
+                          :class="!isClassic && playerStore.isPlaying ? 'origin-center animate-[spin_5s_linear_infinite] motion-reduce:animate-none' : ''"
+                        />
+                      </svg>
+                      <IconChevronDown class="size-4 rotate-180 transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtle bottom progress hairline inside minimal capsule -->
+            <div
+              class="pointer-events-none absolute inset-x-5 bottom-0 h-0.5 overflow-hidden rounded-full transition-opacity duration-250"
+              :class="[
+                isMinimalPlayer ? 'opacity-100' : 'opacity-0',
+                isLightGraphic ? 'bg-zinc-900/12' : 'bg-white/15',
+              ]"
+              aria-hidden="true"
+            >
+              <div
+                class="h-full rounded-full transition-[width] duration-150 ease-linear"
+                :class="isLightGraphic ? 'bg-zinc-900/80' : 'bg-white/85'"
+                :style="{ width: `${Math.min(100, Math.max(0, displayProgress))}%` }"
+              />
+            </div>
+
+            <!-- Full Navigation & Controls Card -->
+            <div
+              class="grid transition-[grid-template-rows,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-opacity"
+              :class="isMinimalPlayer
+                ? 'pointer-events-none grid-rows-[0fr] opacity-0'
+                : 'grid-rows-[1fr] opacity-100'"
+              :aria-hidden="isMinimalPlayer"
+              :inert="isMinimalPlayer"
+            >
+              <div class="min-h-0 overflow-hidden">
+                <div class="px-4 py-3 sm:px-5 sm:py-4 [@media(max-height:560px)]:py-2.5">
+                  <div class="flex w-full items-start justify-between gap-2 px-0.5">
+                    <span
+                      class="size-7 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div class="min-w-0 flex-1 text-center">
+                      <h2
+                        class="truncate text-lg font-bold tracking-tight text-balance sm:text-xl"
+                        :class="isLightGraphic ? 'text-zinc-950' : 'text-white'"
+                      >
+                        {{ track?.title ?? $t("player.nothingPlayingTitle") }}
+                      </h2>
+                      <p
+                        class="mt-0.5 truncate text-xs font-medium sm:text-sm"
+                        :class="isLightGraphic ? 'text-zinc-700' : 'text-white/75'"
+                      >
+                        {{ track?.artist ?? $t("player.nothingPlayingSub") }}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      class="relative mt-0.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors active:scale-95"
+                      :class="isLightGraphic
+                        ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/80 hover:bg-white/15 hover:text-white'"
+                      :aria-pressed="isMinimalPlayer"
+                      :aria-label="$t('player.minimalPlayer')"
+                      :title="$t('player.minimalPlayer')"
+                      @click="toggleMinimalPlayer"
+                    >
+                      <svg
+                        class="pointer-events-none absolute inset-0 size-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                        :style="spinnerRingStyle"
+                        viewBox="0 0 28 28"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="14"
+                          cy="14"
+                          r="12"
+                          stroke="currentColor"
+                          stroke-opacity="0.2"
+                          stroke-width="1.4"
+                        />
+                        <circle
+                          cx="14"
+                          cy="14"
+                          r="12"
+                          stroke="currentColor"
+                          stroke-opacity="0.7"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-dasharray="20 56"
+                        />
+                      </svg>
+                      <IconChevronDown class="size-3.5 transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" />
+                    </button>
+                  </div>
+
+                  <div
+                    class="mt-3.5 w-full px-1 py-0.5"
+                    :class="[
+                      isLightGraphic
+                        ? '[--range-bg:rgba(24,24,27,0.14)] [--range-bg-hover:rgba(24,24,27,0.22)] [--range-filled:#18181b]'
+                        : '[--range-bg:rgba(255,255,255,0.2)] [--range-bg-hover:rgba(255,255,255,0.32)] [--range-filled:#ffffff]',
+                      { 'pointer-events-none opacity-45': !playerStore.canSeek },
+                    ]"
+                  >
+                    <RangeSelector
+                      :model-value="displayProgress"
+                      :step="1000 / 60 / 1000"
+                      :keyboard-step="5"
+                      :min="0"
+                      :max="100"
+                      :duration="playerStore.duration ?? 0"
+                      :chapters="chapters"
+                      :use-transform="true"
+                      :with-transition="false"
+                      :disable-transition="!isTransitionEnabled"
+                      :disabled="!playerStore.canSeek"
+                      @mousedown="onScrubStart"
+                      @scrub="onScrub"
+                      @mouseup="onScrubEnd"
+                    />
+                    <div
+                      class="mt-1.5 flex items-center justify-between text-xs font-medium tabular-nums"
+                      :class="isLightGraphic ? 'text-zinc-700' : 'text-white/70'"
+                    >
+                      <span>{{ formattedCurrentTime }}</span>
+                      <span>{{ formattedDuration }}</span>
+                    </div>
+                  </div>
+
+                  <div class="mt-2.5 flex items-center justify-center gap-2 sm:gap-3">
+                    <Button
+                      class="rounded-full"
+                      size="icon-md"
+                      variant="ghost"
+                      :class="[
+                        isLightGraphic
+                          ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
+                          : 'text-white/80 hover:bg-white/15 hover:text-white',
+                        { 'text-primary!': queueStore.isShuffled },
+                      ]"
+                      :aria-label="$t('player.shuffle')"
+                      @click="queueStore.toggleShuffle()"
+                    >
+                      <IconShuffle class="size-4.5" />
+                    </Button>
+
+                    <Button
+                      class="rounded-full"
+                      :class="isLightGraphic
+                        ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/90 hover:bg-white/15 hover:text-white'"
+                      size="icon-md"
+                      variant="ghost"
+                      :disabled="!queueStore.hasPrevious"
+                      :aria-label="$t('player.previousTrack')"
+                      @click="queueStore.previous()"
+                    >
+                      <IconPlayerTrackPrevFilled class="size-5" />
+                    </Button>
+
+                    <PlayButton
+                      class="size-11 min-w-11 border shadow-lg"
+                      :class="isLightGraphic
+                        ? 'border-zinc-900/15 bg-zinc-950 text-white hover:bg-zinc-800'
+                        : 'border-white/30 bg-white/90 text-zinc-950 hover:bg-white'"
+                      :icon-size="32"
+                    />
+
+                    <Button
+                      class="rounded-full"
+                      :class="isLightGraphic
+                        ? 'text-zinc-800 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/90 hover:bg-white/15 hover:text-white'"
+                      size="icon-md"
+                      variant="ghost"
+                      :disabled="!queueStore.hasNext"
+                      :aria-label="$t('player.nextTrack')"
+                      @click="queueStore.next()"
+                    >
+                      <IconPlayerTrackNextFilled class="size-5" />
+                    </Button>
+
+                    <Button
+                      class="rounded-full"
+                      size="icon-md"
+                      variant="ghost"
+                      :class="[
+                        isLightGraphic
+                          ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
+                          : 'text-white/80 hover:bg-white/15 hover:text-white',
+                        { 'text-primary!': queueStore.repeatMode !== 'off' },
+                      ]"
+                      :aria-label="$t('player.repeat')"
+                      @click="queueStore.toggleRepeat()"
+                    >
+                      <IconRepeatOnce
+                        v-if="queueStore.repeatMode === 'one'"
+                        class="size-4.5"
+                      />
+                      <IconRepeat
+                        v-else
+                        class="size-4.5"
+                      />
+                    </Button>
+
+                    <Button
+                      v-if="libraryTrack"
+                      class="rounded-full"
+                      :class="isLightGraphic
+                        ? 'text-zinc-700 hover:bg-zinc-900/10 hover:text-zinc-950'
+                        : 'text-white/80 hover:bg-white/15 hover:text-white'"
+                      size="icon-md"
+                      variant="ghost"
+                      :aria-label="libraryTrack.isLiked ? $t('player.unlike') : $t('player.like')"
+                      @click="toggleLike"
+                    >
+                      <IconHeartFilled
+                        v-if="libraryTrack.isLiked"
+                        class="size-4.5 text-primary"
+                      />
+                      <IconHeart
+                        v-else
+                        class="size-4.5"
+                      />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="order-4 basis-0 transition-[flex-grow] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          :class="isMinimalPlayer ? 'grow-0' : 'grow'"
+          aria-hidden="true"
+        />
       </div>
 
       <!-- Existing Audiogram Fullscreen Lyrics View -->
@@ -716,56 +1040,146 @@ const handleOverlayClick = () => {
         </Scrollable>
       </div>
 
-      <!-- Bottom Glassmorphic Mode Switcher (6 Categories + Active Category Modes) + Volume -->
+      <!-- Bottom Hamburger Toggle, Quick Prev/Next & Collapsible Glassmorphic Mode Switcher -->
       <footer
         v-if="visualizerStore.fullscreenTab === 'graphic'"
-        class="relative z-20 flex shrink-0 flex-wrap items-center justify-center gap-3 px-4 pb-5 pt-2 sm:px-8"
+        class="relative z-20 flex shrink-0 items-center justify-center px-3 pb-3.5 pt-1.5 sm:px-8 sm:pb-5 sm:pt-2"
       >
         <div
-          class="flex max-w-4xl flex-col items-center gap-1.5 rounded-2xl border p-1.5"
-          :class="glassPillClass"
+          ref="modeMenuContainerRef"
+          class="relative flex items-center justify-center gap-2 sm:gap-2.5"
         >
-          <div class="flex flex-wrap items-center justify-center gap-1 border-b border-current/10 pb-1">
-            <button
-              v-for="cat in VISUALIZER_CATEGORIES"
-              :key="cat.id"
-              type="button"
-              class="inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase transition-all"
-              :class="selectedCategory === cat.id
-                ? (isLightGraphic ? 'bg-zinc-900/15 text-zinc-950' : 'bg-white/20 text-white')
-                : (isLightGraphic ? 'text-zinc-600 hover:bg-zinc-900/8 hover:text-zinc-900' : 'text-white/60 hover:bg-white/10 hover:text-white/90')"
-              @click="selectedCategory = cat.id"
+          <Transition
+            enter-active-class="transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            enter-from-class="pointer-events-none translate-y-3 scale-[0.97] opacity-0"
+            enter-to-class="translate-y-0 scale-100 opacity-100"
+            leave-active-class="transition-all duration-150 ease-in motion-reduce:transition-none"
+            leave-from-class="translate-y-0 scale-100 opacity-100"
+            leave-to-class="pointer-events-none translate-y-2.5 scale-[0.97] opacity-0"
+          >
+            <div
+              v-if="isModeMenuOpen"
+              id="fullscreen-mode-menu"
+              role="region"
+              :aria-label="$t('player.openGraphicMenu')"
+              class="absolute bottom-full left-1/2 z-30 mb-3 flex max-h-[56dvh] w-[min(calc(100vw-1.5rem),54rem)] -translate-x-1/2 flex-col gap-2.5 overflow-y-auto rounded-2xl border p-2.5 sm:gap-2 sm:p-3"
+              :class="menuPanelClass"
             >
-              {{ $t(cat.labelKey) }}
-            </button>
-          </div>
-          <div class="flex flex-wrap items-center justify-center gap-1">
-            <button
-              v-for="item in filteredModes"
-              :key="item.id"
-              type="button"
-              class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-all"
-              :class="visualizerStore.mode === item.id
-                ? (isLightGraphic ? 'bg-zinc-950 text-white shadow-sm' : 'bg-white text-zinc-950 shadow-sm')
-                : (isLightGraphic ? 'text-zinc-800 hover:bg-white/60 hover:text-zinc-950' : 'text-white/85 hover:bg-white/12 hover:text-white')"
-              @click="visualizerStore.setMode(item.id)"
-            >
-              <span
-                class="size-2 shrink-0 rounded-full"
-                :style="{
-                  background: `linear-gradient(135deg, ${item.previewColors[0]}, ${item.previewColors[1]})`,
-                }"
-              />
-              <span>{{ $t(item.labelKey) }}</span>
-            </button>
-          </div>
-        </div>
+              <div class="flex items-center justify-between gap-2 border-b border-current/10 pb-2 sm:pb-1.5">
+                <button
+                  type="button"
+                  class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors sm:size-6"
+                  :class="isLightGraphic
+                    ? 'text-zinc-600 hover:bg-zinc-900/10 hover:text-zinc-950'
+                    : 'text-white/65 hover:bg-white/15 hover:text-white'"
+                  :aria-label="$t('player.randomVisualizer')"
+                  :title="$t('player.randomVisualizer')"
+                  @click="visualizerStore.randomMode()"
+                >
+                  <IconDice5 class="size-4 sm:size-3.5" />
+                </button>
+                <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:justify-center">
+                  <button
+                    v-for="cat in VISUALIZER_CATEGORIES"
+                    :key="cat.id"
+                    type="button"
+                    class="inline-flex h-7 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-lg px-2.5 text-[10px] font-semibold tracking-wide uppercase transition-all sm:h-auto sm:py-0.5"
+                    :class="selectedCategory === cat.id
+                      ? (isLightGraphic ? 'bg-zinc-900/15 text-zinc-950' : 'bg-white/20 text-white')
+                      : (isLightGraphic ? 'text-zinc-600 hover:bg-zinc-900/8 hover:text-zinc-900' : 'text-white/60 hover:bg-white/10 hover:text-white/90')"
+                    @click="selectedCategory = cat.id"
+                  >
+                    {{ $t(cat.labelKey) }}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors sm:size-6"
+                  :class="isLightGraphic
+                    ? 'text-zinc-600 hover:bg-zinc-900/10 hover:text-zinc-950'
+                    : 'text-white/65 hover:bg-white/15 hover:text-white'"
+                  :aria-label="$t('player.closeGraphicMenu')"
+                  :title="$t('player.closeGraphicMenu')"
+                  @click="closeModeMenu"
+                >
+                  <IconX class="size-4 sm:size-3.5" />
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-1">
+                <button
+                  v-for="item in filteredModes"
+                  :key="item.id"
+                  type="button"
+                  class="inline-flex min-h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition-all active:scale-[0.98] sm:min-h-0 sm:shrink-0 sm:whitespace-nowrap sm:py-1 sm:text-[11px]"
+                  :class="visualizerStore.mode === item.id
+                    ? (isLightGraphic ? 'bg-zinc-950 text-white shadow-sm' : 'bg-white text-zinc-950 shadow-sm')
+                    : (isLightGraphic ? 'text-zinc-800 hover:bg-white/60 hover:text-zinc-950' : 'text-white/85 hover:bg-white/12 hover:text-white')"
+                  @click="visualizerStore.setMode(item.id)"
+                >
+                  <span
+                    class="size-2 shrink-0 rounded-full"
+                    :style="{
+                      background: `linear-gradient(135deg, ${item.previewColors[0]}, ${item.previewColors[1]})`,
+                    }"
+                  />
+                  <span class="truncate">{{ $t(item.labelKey) }}</span>
+                </button>
+              </div>
+            </div>
+          </Transition>
 
-        <div
-          class="rounded-full border p-1"
-          :class="glassPillClass"
-        >
-          <VolumeButton />
+          <button
+            type="button"
+            class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border opacity-80 transition-all hover:opacity-100 active:scale-95"
+            :class="glassPillClass"
+            :aria-label="$t('player.previousVisualizer')"
+            :title="$t('player.previousVisualizer')"
+            @click="visualizerStore.stepMode(-1)"
+          >
+            <IconChevronLeft class="size-4.5" />
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex size-10 cursor-pointer items-center justify-center rounded-full border transition-all active:scale-95"
+            :class="[
+              glassPillClass,
+              isModeMenuOpen ? 'ring-1 ring-primary/70' : 'opacity-90 hover:opacity-100',
+            ]"
+            aria-haspopup="true"
+            :aria-expanded="isModeMenuOpen"
+            aria-controls="fullscreen-mode-menu"
+            :aria-label="isModeMenuOpen ? $t('player.closeGraphicMenu') : $t('player.openGraphicMenu')"
+            :title="isModeMenuOpen ? $t('player.closeGraphicMenu') : $t('player.openGraphicMenu')"
+            @click="toggleModeMenu"
+          >
+            <IconX
+              v-if="isModeMenuOpen"
+              class="size-5"
+            />
+            <IconMenu2
+              v-else
+              class="size-5"
+            />
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border opacity-80 transition-all hover:opacity-100 active:scale-95"
+            :class="glassPillClass"
+            :aria-label="$t('player.nextVisualizer')"
+            :title="$t('player.nextVisualizer')"
+            @click="visualizerStore.stepMode(1)"
+          >
+            <IconChevronRight class="size-4.5" />
+          </button>
+
+          <div
+            class="hidden rounded-full border p-1 sm:block"
+            :class="glassPillClass"
+          >
+            <VolumeButton />
+          </div>
         </div>
       </footer>
     </section>

@@ -70,7 +70,7 @@ export const releaseQueryOptions = (tag: string) => {
         };
       }
       catch (e) {
-        if (e instanceof FetchError && (e.status === 404 || (e as { data?: { message?: string } })?.data?.message === "Not Found")) return null;
+        if (e instanceof FetchError && (e.status === 404 || (e as { data?: { message?: string } }).data?.message === "Not Found")) return null;
         throw e;
       }
     },

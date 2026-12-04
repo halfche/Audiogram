@@ -95,9 +95,9 @@ const { isDragging } = useFileDrop({
   overflow-x: hidden;
   min-width: 0;
 }
- .right-column {
-  width: 390px;
-  min-width: 320px;
+.right-column {
+  width: clamp(290px, 27vw, 390px);
+  min-width: 280px;
   overflow-y: hidden;
   overflow-x: hidden;
 }

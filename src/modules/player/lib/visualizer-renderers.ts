@@ -2061,9 +2061,7 @@ export function renderVisualizerFrame(mode: VisualizerModeId, rc: VisualizerRend
   }
 
   const renderer = RENDERERS[mode];
-  if (renderer) {
-    renderer(rc, palette);
-  }
+  renderer(rc, palette);
 }
 
 function renderNeonVortex(rc: VisualizerRenderContext, palette: Palette): void {

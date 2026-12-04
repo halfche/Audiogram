@@ -5,7 +5,7 @@
         v-if="playerStore.currentTrack?.kind === 'library'"
         variant="ghost"
         color="muted"
-        class="mr-1 h-auto w-auto min-w-0 rounded-full py-1 pr-1.5! gap-0.5 text-sm font-medium text-muted-foreground select-none overflow-hidden"
+        class="mr-1 hidden h-auto w-auto min-w-0 rounded-full py-1 pr-1.5! gap-0.5 text-sm font-medium text-muted-foreground select-none overflow-hidden xl:inline-flex"
         :aria-label="$t('player.chapters')"
         :title="$t('player.chapters')"
         @click="toggleChaptersPanel"
@@ -28,7 +28,7 @@
       <Button
         variant="ghost"
         color="muted"
-        class="mr-2 h-auto rounded-full px-2 gap-0.5 py-1 text-sm font-medium text-muted-foreground select-none whitespace-nowrap"
+        class="mr-1 h-auto rounded-full px-1.5 gap-0.5 py-1 text-xs font-medium text-muted-foreground select-none whitespace-nowrap xl:mr-2 xl:px-2 xl:text-sm"
         @click="toggleTimeDisplayMode"
       >
         <span>{{ timeDisplay.current }}</span>
@@ -40,24 +40,47 @@
 
       <VolumeButton />
 
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        color="muted"
-        class="relative overflow-hidden"
-        :class="{ 'text-primary': visualizerStore.isFullscreenOpen }"
-        :aria-label="$t('player.openGraphicFullscreen')"
-        :title="$t('player.openGraphicFullscreen')"
-        @click="visualizerStore.openFullscreen('graphic')"
+      <div
+        class="mx-0.5 inline-flex shrink-0 items-center rounded-full border p-0.5 transition-colors"
+        :class="visualizerStore.isFullscreenOpen || visualizerStore.isPickerOpen
+          ? 'border-primary/50 bg-primary/12 text-primary'
+          : 'border-border/70 bg-muted/50 text-muted-foreground hover:border-border hover:text-foreground'"
       >
-        <div class="size-5">
-          <AudioVisualizerCanvas
-            :mode="visualizerStore.mode"
-            variant="mini"
-            :accent-color="playerColor.hex === '#535353' ? '#8b5cf6' : playerColor.hex"
-          />
-        </div>
-      </Button>
+        <button
+          type="button"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          :aria-label="$t('player.openGraphicFullscreen')"
+          :title="`${$t('player.openGraphicFullscreen')} (V)`"
+          @click="visualizerStore.openFullscreen('graphic')"
+        >
+          <span class="relative flex size-4.5 shrink-0 items-center justify-center overflow-hidden rounded-sm">
+            <AudioVisualizerCanvas
+              v-if="playerStore.isPlaying"
+              :mode="visualizerStore.mode"
+              variant="mini"
+              :accent-color="playerColor.hex === '#535353' ? '#8b5cf6' : playerColor.hex"
+            />
+            <IconSparkles
+              v-else
+              class="size-4 text-primary"
+            />
+          </span>
+          <span class="hidden whitespace-nowrap 2xl:inline">{{ $t("nav.visualizer") }}</span>
+        </button>
+        <span
+          class="h-3.5 w-px bg-border/70"
+          aria-hidden="true"
+        />
+        <button
+          type="button"
+          class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          :aria-label="$t('player.chooseVisualizer')"
+          :title="`${$t('player.chooseVisualizer')} (G)`"
+          @click="visualizerStore.openPicker()"
+        >
+          <IconChevronUp class="size-3.5" />
+        </button>
+      </div>
 
       <Button
         size="icon-sm"
@@ -181,24 +204,30 @@
             </span>
           </MenuSubTrigger>
 
-          <MenuSubContent>
-            <MenuRadioGroup
-              :model-value="visualizerStore.mode"
-              @update:model-value="handleVisualizerModeChange"
-            >
-              <MenuRadioItem
-                v-for="item in VISUALIZER_MODES"
-                :key="item.id"
-                :value="item.id"
-              >
-                {{ $t(item.labelKey) }}
-              </MenuRadioItem>
-            </MenuRadioGroup>
-            <MenuSeparator />
+          <MenuSubContent class="w-56">
             <MenuItem @click="visualizerStore.openFullscreen('graphic')">
               <IconMaximize class="size-4.5" />
               {{ $t("player.fullscreen") }}
             </MenuItem>
+            <MenuItem @click="visualizerStore.openPicker()">
+              <IconSparkles class="size-4.5" />
+              {{ $t("player.chooseVisualizer") }}
+            </MenuItem>
+            <MenuSeparator />
+            <div class="max-h-64 overflow-y-auto">
+              <MenuRadioGroup
+                :model-value="visualizerStore.mode"
+                @update:model-value="handleVisualizerModeChange"
+              >
+                <MenuRadioItem
+                  v-for="item in VISUALIZER_MODES"
+                  :key="item.id"
+                  :value="item.id"
+                >
+                  {{ $t(item.labelKey) }}
+                </MenuRadioItem>
+              </MenuRadioGroup>
+            </div>
           </MenuSubContent>
         </MenuSub>
 
@@ -247,6 +276,7 @@ import IconEqualizer from "~icons/tabler/adjustments-horizontal";
 import IconPIP from "~icons/tabler/picture-in-picture";
 import IconGauge from "~icons/tabler/gauge";
 import IconChevronRight from "~icons/tabler/chevron-right";
+import IconChevronUp from "~icons/tabler/chevron-up";
 import IconSparkles from "~icons/tabler/sparkles";
 import IconMaximize from "~icons/tabler/arrows-maximize";
 

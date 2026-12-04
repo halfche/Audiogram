@@ -44,6 +44,17 @@
             v-if="slot.role === 'center'"
             #actions
           >
+            <Button
+              variant="ghost"
+              color="muted"
+              size="icon-md"
+              class="rounded-full text-white/90 hover:bg-white/10 hover:text-white"
+              :aria-label="$t('player.chooseVisualizer')"
+              :title="$t('player.chooseVisualizer')"
+              @click.stop="visualizerStore.openPicker()"
+            >
+              <IconSparkles class="size-5" />
+            </Button>
             <PlayButton
               class="bg-transparent text-white hover:bg-white/10"
               :icon-size="24"
@@ -52,7 +63,7 @@
             <Button
               variant="ghost"
               color="muted"
-              size="icon-lg"
+              size="icon-md"
               class="rounded-full text-white"
               :aria-label="$t('player.queue')"
               @click.stop="rightPanel.openQueue()"
@@ -72,6 +83,7 @@ import { miniPlayerProgressKey } from "./mini-player-context";
 import { useElementSize } from "@vueuse/core";
 import { motion, useMotionValue, useTransform, type PanInfo } from "motion-v";
 import { useRightPanelStore } from "@/modules/right-panel/store/right-panel.store";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { useMobilePlayerColor } from "@/modules/player/composables/useMobilePlayerColor";
 import { usePlayerProgress } from "@/modules/tracks/composables/usePlayerProgress";
 import {
@@ -83,10 +95,12 @@ import {
 import { Button } from "@/components/ui/button";
 import MiniPlayerCard from "@/components/layout/mobile/MiniPlayerCard.vue";
 import IconPlaylist from "~icons/tabler/playlist";
+import IconSparkles from "~icons/tabler/sparkles";
 import PlayButton from "@/modules/player/components/PlayButton.vue";
 import { mixWithBlack } from "@/lib/color/color-mix";
 
 const rightPanel = useRightPanelStore();
+const visualizerStore = useVisualizerStore();
 const wrapperRef = useTemplateRef<HTMLDivElement>("wrapperRef");
 const { width: wrapperWidth } = useElementSize(wrapperRef);
 

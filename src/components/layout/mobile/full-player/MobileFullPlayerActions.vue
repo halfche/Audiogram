@@ -26,6 +26,17 @@
       size="icon-xl"
       variant="ghost"
       color="muted"
+      :class="[fullPlayerGhostHover, (visualizerStore.isPickerOpen || visualizerStore.isFullscreenOpen) && fullPlayerGhostActive]"
+      :aria-label="$t('player.chooseVisualizer')"
+      :title="$t('player.chooseVisualizer')"
+      @click.stop="visualizerStore.openPicker()"
+    >
+      <IconSparkles class="size-6" />
+    </Button>
+    <Button
+      size="icon-xl"
+      variant="ghost"
+      color="muted"
       :class="[fullPlayerGhostHover, isQueueOpen && fullPlayerGhostActive]"
       :aria-label="$t('player.queue')"
       @click.stop="toggleQueue"
@@ -87,6 +98,7 @@ import {
 import { useCurrentPlayerTrack } from "@/modules/player/composables/useCurrentPlayerTrack";
 import { useSleepTimer } from "@/modules/player/composables/useSleepTimer";
 import { useCurrentTrackPanels } from "@/modules/right-panel/composables/useCurrentTrackPanels";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { fullPlayerGhostActive, fullPlayerGhostHover } from "./ghost-button";
 
 import IconBookmarks from "~icons/tabler/bookmarks";
@@ -95,7 +107,9 @@ import IconPlaylist from "~icons/tabler/playlist";
 import IconMoonStars from "~icons/tabler/moon-stars";
 import IconClockHour4 from "~icons/tabler/clock-hour-4";
 import IconPlayerStop from "~icons/tabler/circle-minus";
+import IconSparkles from "~icons/tabler/sparkles";
 
+const visualizerStore = useVisualizerStore();
 const { libraryTrack } = useCurrentPlayerTrack();
 const {
   isChaptersOpen,

@@ -67,6 +67,11 @@
                   {{ t("nav.favorite") }}
                 </ResponsiveMenuItem>
 
+                <ResponsiveMenuItem @click="openVisualizerPicker">
+                  <IconSparkles class="size-5.5" />
+                  {{ t("player.graphicMode") }}
+                </ResponsiveMenuItem>
+
                 <ResponsiveMenuItem @click="goStats">
                   <IconChartBar class="size-5.5" />
                   {{ t("nav.stats") }}
@@ -253,6 +258,7 @@ import IconCheck from "~icons/tabler/check";
 import IconChevronDown from "~icons/tabler/chevron-down";
 import IconSun from "~icons/tabler/sun";
 import IconMoon from "~icons/tabler/moon";
+import IconSparkles from "~icons/tabler/sparkles";
 import { routeLocation } from "@/app/router/route-locations";
 import PageSourceDropdown from "@/modules/sources/components/PageSourceDropdown.vue";
 import ImportRing from "@/components/layout/sidebar/header/ImportRing.vue";
@@ -261,6 +267,7 @@ import { sources } from "@/modules/sources";
 import { sourceUI } from "@/modules/sources/lib/source-ui";
 import { useDownloadsStore } from "@/modules/downloads/store/downloads.store";
 import { useRightPanelStore } from "@/modules/right-panel/store/right-panel.store";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { getLogger } from "@/lib/logger";
 import { formatError } from "@/lib/errors";
 
@@ -299,8 +306,13 @@ const triggerIcon = computed(() =>
 
 const downloads = useDownloadsStore();
 const rightPanel = useRightPanelStore();
+const visualizerStore = useVisualizerStore();
 const activeDownloadsCount = computed(() => Object.keys(downloads.jobs).length);
 const hasActiveDownloads = computed(() => activeDownloadsCount.value > 0);
+
+function openVisualizerPicker() {
+  visualizerStore.openPicker();
+}
 
 function openDownloadsPanel() {
   rightPanel.openDownloads();

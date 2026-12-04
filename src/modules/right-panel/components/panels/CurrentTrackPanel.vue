@@ -5,6 +5,18 @@
         <Button
           size="icon-md"
           class="rounded-full"
+          variant="ghost"
+          color="muted"
+          :class="visualizerStore.isFullscreenOpen ? 'text-primary' : ''"
+          :aria-label="$t('player.openGraphicFullscreen')"
+          :title="$t('player.openGraphicFullscreen')"
+          @click.stop="visualizerStore.openFullscreen('graphic')"
+        >
+          <IconSparkles class="size-5" />
+        </Button>
+        <Button
+          size="icon-md"
+          class="rounded-full"
           :class="!currentTrack && 'invisible'"
           variant="ghost"
           color="muted"
@@ -207,13 +219,22 @@
               <EmptyTitle>{{ $t('player.nothingPlayingTitle') }}</EmptyTitle>
               <EmptyDescription>{{ $t('player.nothingPlayingSub') }}</EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>
+            <EmptyContent class="flex flex-wrap items-center justify-center gap-2">
               <Button
                 variant="solid"
                 color="surface"
                 @click="goToAllMusic"
               >
                 {{ $t('player.browseMusic') }}
+              </Button>
+              <Button
+                variant="soft"
+                color="primary"
+                class="gap-1.5"
+                @click="visualizerStore.openFullscreen('graphic')"
+              >
+                <IconSparkles class="size-4" />
+                {{ $t('player.graphicMode') }}
               </Button>
             </EmptyContent>
           </Empty>
@@ -246,6 +267,7 @@ import IconHeart from "~icons/tabler/heart";
 import IconHeartFilled from "~icons/tabler/heart-filled";
 import IconDots from "~icons/tabler/dots";
 import IconFileImport from "~icons/tabler/file-import";
+import IconSparkles from "~icons/tabler/sparkles";
 import MarqueeBlock from "@/components/ui/marquee/MarqueeBlock.vue";
 import RightPanelHeader from "../RightPanelHeader.vue";
 import CurrentTrackCover from "./current-track/CurrentTrackCover.vue";
@@ -256,12 +278,14 @@ import TrackDropdown from "@/modules/tracks/components/menu/dropdown/TrackDropdo
 import { routeLocation } from "@/app/router/route-locations";
 import { useTrackMenu } from "@/modules/tracks/composables/useTrackMenu";
 import { useMobilePlayerColor } from "@/modules/player/composables/useMobilePlayerColor";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { formatError } from "@/lib/errors";
 
 // Kept in the panel, which stays mounted: a remounted card must not restart from the grey fallback.
 const { color: playerColor } = useMobilePlayerColor();
 const queueStore = useQueueStore();
 const rightPanel = useRightPanelStore();
+const visualizerStore = useVisualizerStore();
 const router = useRouter();
 const { toggleTrackLike } = useToggleTrackLike();
 

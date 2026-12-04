@@ -44,14 +44,14 @@ const openFullscreen = () => {
   <section
     class="rounded-xl border border-border/60 bg-muted/40 p-3.5 transition-[border-color,background-color] duration-300"
   >
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
       <div class="flex min-w-0 items-center gap-2">
         <IconSparkles class="size-4 shrink-0 text-primary" />
         <h3 class="truncate text-sm font-semibold text-foreground">
           {{ $t("player.graphicMode") }}
         </h3>
       </div>
-      <div class="flex items-center gap-1">
+      <div class="flex flex-wrap items-center gap-1">
         <Button
           variant="ghost"
           size="sm"

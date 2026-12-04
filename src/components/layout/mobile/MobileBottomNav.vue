@@ -9,7 +9,7 @@
       class="pointer-events-none col-start-1 row-start-1 flex items-center justify-center transition-[translate] duration-short-4 ease-standard motion-reduce:transition-none"
       :style="{ translate: `calc(${activeIndex} * (100% + var(--nav-gap)))` }"
     >
-      <span class="h-8 w-16 rounded-full bg-primary" />
+      <span class="h-8 w-12 rounded-full bg-primary sm:w-16" />
     </span>
     <button
       v-for="(item, index) in items"
@@ -24,7 +24,7 @@
     >
       <span
         v-ripple
-        class="state-layer relative flex h-8 w-16 items-center justify-center rounded-full"
+        class="state-layer relative flex h-8 w-12 items-center justify-center rounded-full sm:w-16"
       >
         <component
           :is="item.icon"
@@ -45,11 +45,13 @@ import { routeLocation } from "@/app/router/route-locations";
 import { useSearch } from "@/modules/search/composables/useSearch";
 import { getLogger } from "@/lib/logger";
 import { formatError } from "@/lib/errors";
-import { HomeNavIcon, SearchNavIcon, SettingsNavIcon, StatsNavIcon } from "./nav-icons";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
+import { HomeNavIcon, SearchNavIcon, SettingsNavIcon, StatsNavIcon, VisualizerNavIcon } from "./nav-icons";
 
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
+const visualizerStore = useVisualizerStore();
 const { requestSearchFocus, closeSearch, clear, isSearchOpen } = useSearch();
 
 // Search has no page of its own — it lives in the sidebar the home route
@@ -86,6 +88,7 @@ interface NavItem {
   key: string;
   label: string;
   icon: Component;
+  isOverlay?: boolean;
   active: () => boolean;
   go: () => Promise<void>;
 }
@@ -110,6 +113,17 @@ const items: NavItem[] = [
     icon: SearchNavIcon,
     active: () => isHomeRoute() && isSearchOpen.value,
     go: goToSearch,
+  },
+  {
+    key: "visualizer",
+    label: "nav.visualizer",
+    icon: VisualizerNavIcon,
+    isOverlay: true,
+    active: () => visualizerStore.isFullscreenOpen || visualizerStore.isPickerOpen,
+    go: () => {
+      visualizerStore.openFullscreen("graphic");
+      return Promise.resolve();
+    },
   },
   {
     key: "stats",
@@ -137,6 +151,11 @@ const plays = reactive<Record<string, number>>({});
 
 const select = (item: NavItem) => {
   plays[item.key] = (plays[item.key] ?? 0) + 1;
+  if (item.isOverlay) {
+    item.go()
+      .catch(error => getLogger().error(`[Nav] Opening the ${item.key} overlay failed: ${formatError(error)}`));
+    return;
+  }
   pendingKey.value = item.key;
   item.go()
     .catch(error => getLogger().error(`[Nav] Opening the ${item.key} tab failed: ${formatError(error)}`))

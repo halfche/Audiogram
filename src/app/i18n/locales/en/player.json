@@ -62,6 +62,18 @@
   "lyricsOverlayToggle": "Toggle floating liquid-glass lyrics bar in graphic mode",
   "classicMode": "Classic Mode",
   "classicModeHint": "Lightweight mode: disables blurs, glass glow, and reduces canvas frame rate",
+  "openGraphicMenu": "Open visualizer menu",
+  "closeGraphicMenu": "Close visualizer menu",
+  "minimalPlayer": "Hide cover & minimize controls",
+  "expandPlayer": "Show cover & full controls",
+  "chooseVisualizer": "Choose visualizer",
+  "allVisualizers": "All",
+  "previousVisualizer": "Previous visualizer",
+  "nextVisualizer": "Next visualizer",
+  "randomVisualizer": "Random visualizer",
+  "visualizerThemeToggle": "Toggle light / dark visualizer theme",
+  "visualizerLight": "Light",
+  "visualizerDark": "Dark",
   "lyricsLoading": "Loading lyrics...",
   "graphicCategories": {
     "modern": "Modern",
@@ -123,6 +135,18 @@
     "lyricWave": "Lyric Wave",
     "lyricWaveDesc": "Luminous typography floating above triple-layered harmonic frequency ribbons.",
     "lyricPrism": "Lyric Prism",
-    "lyricPrismDesc": "Kinetic word burst and chromatic perimeter rays synchronized to the vocal cadence."
+    "lyricPrismDesc": "Kinetic word burst and chromatic perimeter rays synchronized to the vocal cadence.",
+    "neonVortex": "Neon Vortex",
+    "neonVortexDesc": "Spiraling neon light tunnels twisting inward with bass pressure and snare hits.",
+    "auroraWaves": "Aurora Waves",
+    "auroraWavesDesc": "Smooth glowing horizon waves drifting gently across emerald and indigo bands.",
+    "quantumRings": "Quantum Rings",
+    "quantumRingsDesc": "Interlocked harmonic energy rings pulsing cleanly across sub-bass and highs.",
+    "holographicMatrix": "Holo Matrix",
+    "holographicMatrixDesc": "Reactive holographic grid shimmering with cascaded digital spectrum pulses.",
+    "stellarNebula": "Stellar Nebula",
+    "stellarNebulaDesc": "Cosmic edge clouds blooming softly outward in warm nebula gradients on every beat.",
+    "liquidPlasma": "Liquid Plasma",
+    "liquidPlasmaDesc": "Fluid iridescent plasma field rippling organically around the track artwork."
   }
 }

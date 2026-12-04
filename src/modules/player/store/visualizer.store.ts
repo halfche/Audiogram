@@ -3,6 +3,7 @@ import { ref } from "vue";
 import {
   isVisualizerModeId,
   isVisualizerTheme,
+  VISUALIZER_MODES,
   type FullscreenTab,
   type VisualizerModeId,
   type VisualizerTheme,
@@ -63,6 +64,7 @@ export const useVisualizerStore = defineStore("visualizer", () => {
   const initialClassic = readInitialBool(CLASSIC_MODE_STORAGE_KEY, false);
   const classicMode = ref<boolean>(initialClassic);
   const isFullscreenOpen = ref(false);
+  const isPickerOpen = ref(false);
   const fullscreenTab = ref<FullscreenTab>("graphic");
 
   syncClassicModeClass(initialClassic);
@@ -120,11 +122,39 @@ export const useVisualizerStore = defineStore("visualizer", () => {
     setClassicMode(!classicMode.value);
   };
 
+  const stepMode = (delta: 1 | -1) => {
+    const idx = VISUALIZER_MODES.findIndex(item => item.id === mode.value);
+    const currentIdx = idx === -1 ? 0 : idx;
+    const nextIdx = (currentIdx + delta + VISUALIZER_MODES.length) % VISUALIZER_MODES.length;
+    setMode(VISUALIZER_MODES[nextIdx].id);
+  };
+
+  const randomMode = () => {
+    const candidates = VISUALIZER_MODES.filter(item => item.id !== mode.value);
+    if (candidates.length === 0) return;
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    setMode(candidates[buf[0] % candidates.length].id);
+  };
+
+  const openPicker = () => {
+    isPickerOpen.value = true;
+  };
+
+  const closePicker = () => {
+    isPickerOpen.value = false;
+  };
+
+  const togglePicker = () => {
+    isPickerOpen.value = !isPickerOpen.value;
+  };
+
   const setFullscreenTab = (tab: FullscreenTab) => {
     fullscreenTab.value = tab;
   };
 
   const openFullscreen = (tab: FullscreenTab = "graphic") => {
+    isPickerOpen.value = false;
     fullscreenTab.value = tab;
     isFullscreenOpen.value = true;
     const root = document.documentElement;
@@ -156,8 +186,11 @@ export const useVisualizerStore = defineStore("visualizer", () => {
     showLyricsOverlay,
     classicMode,
     isFullscreenOpen,
+    isPickerOpen,
     fullscreenTab,
     setMode,
+    stepMode,
+    randomMode,
     setTheme,
     toggleTheme,
     setShowLyricsOverlay,
@@ -165,6 +198,9 @@ export const useVisualizerStore = defineStore("visualizer", () => {
     setClassicMode,
     toggleClassicMode,
     setFullscreenTab,
+    openPicker,
+    closePicker,
+    togglePicker,
     openFullscreen,
     closeFullscreen,
     toggleFullscreen,

@@ -1,4 +1,5 @@
 import { usePlayerStore } from "@/modules/player/store/player.store";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
 import { useQueueStore } from "@/modules/queue/store/queue.store";
 import { useRightPanelStore } from "@/modules/right-panel/store/right-panel.store";
 import { computed, ref, watch } from "vue";
@@ -15,6 +16,7 @@ const PREVENT_DEFAULT_KEYS = new Set([" ", "ArrowDown", "ArrowLeft", "ArrowRight
 
 export const useGlobalHotKeys = () => {
   const player = usePlayerStore();
+  const visualizer = useVisualizerStore();
   const queue = useQueueStore();
   const rightPanel = useRightPanelStore();
   const isEnabled = ref(true);
@@ -107,6 +109,20 @@ export const useGlobalHotKeys = () => {
     else {
       rightPanel.openQueue();
     }
+  });
+
+  // Visualizer quick shortcuts: V/F toggle fullscreen, G opens quick picker, Shift+V cycles mode
+  whenever(() => keys.v.value && !keys.shift.value && !chord.value && canFire.value, () => {
+    visualizer.toggleFullscreen("graphic");
+  });
+  whenever(plain("f"), () => {
+    visualizer.toggleFullscreen("graphic");
+  });
+  whenever(plain("g"), () => {
+    visualizer.togglePicker();
+  });
+  whenever(() => keys["shift+v"].value && !chord.value && canFire.value, () => {
+    visualizer.stepMode(1);
   });
 
   // Search
