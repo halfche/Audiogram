@@ -1,0 +1,295 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+      - 'v*.*.*-beta*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.channel.outputs.value }}
+      prerelease: ${{ steps.prerelease.outputs.value }}
+    steps:
+      - name: Determine channel
+        id: channel
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *"-beta"* ]]; then
+            echo "value=beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=stable" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Is prerelease
+        id: prerelease
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *"-beta"* ]]; then
+            echo "value=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Creates the release up front so each platform job can attach its files to
+  # it. Builds run after this, so a failed build leaves an empty release that
+  # the next run reuses (it is not published before the builds start).
+  release:
+    needs: meta
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release if missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+          else
+            flags=()
+            if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --title "AudioGram $GITHUB_REF_NAME" \
+              --notes "" \
+              "${flags[@]}"
+          fi
+
+  build:
+    needs: [meta, release]
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+          - platform: ubuntu-22.04
+            args: ''
+          # One universal bundle serves Apple Silicon and Intel; the arm64
+          # runner cross-compiles the x86_64 half, so no Intel runner needed.
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend deps
+        run: pnpm install
+
+      # No tagName/releaseId: tauri-action only builds. Publishing happens in
+      # the `publish` job once every platform has succeeded.
+      - name: Build Tauri app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_UPDATE_CHANNEL: ${{ needs.meta.outputs.channel }}
+        with:
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }}
+
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p release-files
+          find src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.rpm' \
+               -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
+            -exec cp -v {} release-files/ \;
+          ls -l release-files
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
+
+
+  android:
+    needs: [meta, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.NDK_VERSION }}'
+
+      - name: Point Tauri at the NDK
+        shell: bash
+        run: |
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend deps
+        run: pnpm install
+
+      - name: Make gradlew executable
+        run: chmod +x src-tauri/gen/android/gradlew
+
+      # Without a keystore the release falls back to the debug key, which is
+      # regenerated on every run: such an APK cannot be installed over the
+      # previous release (signature mismatch), so in-app updates would fail.
+      # Set these repository secrets to sign with a stable key.
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with a throwaway debug key and cannot update an earlier install."
+            exit 0
+          fi
+          app=src-tauri/gen/android/app
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$app/keystore.jks"
+          {
+            echo "storeFile=keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } > "$app/key.properties"
+
+      # `tauri android build` has no --release flag (release is the default;
+      # --debug opts out) and --apk needs an explicit value. The app's updater and the README expect an
+      # arm64 APK named Audiogram_<version>_aarch64.apk.
+      - name: Build Android APK
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_UPDATE_CHANNEL: ${{ needs.meta.outputs.channel }}
+        run: pnpm tauri android build --apk true --target aarch64 --ci
+
+      - name: Collect APK
+        id: apk
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          src=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n1)
+          if [[ -z "$src" ]]; then
+            echo "::error::No APK found under outputs/apk"
+            find src-tauri/gen/android/app/build/outputs || true
+            exit 1
+          fi
+          mkdir -p android-dist
+          dest="android-dist/Audiogram_${version}_aarch64.apk"
+          cp -v "$src" "$dest"
+          echo "path=$dest" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" --clobber
+
+
+  arch:
+    needs: [meta, release]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build Arch Linux package (.pkg.tar.zst)
+        run: |
+          mkdir -p arch-dist
+          docker run --rm \
+            -e VITE_GITHUB_REPO="${{ github.repository }}" \
+            -e VITE_UPDATE_CHANNEL="${{ needs.meta.outputs.channel }}" \
+            -v "$PWD:/work" \
+            archlinux:base-devel \
+            bash -euxc '
+              pacman -Syu --noconfirm
+              pacman -S --noconfirm --needed \
+                base-devel git rust cargo nodejs pnpm pkgconf patchelf \
+                webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg openssl hicolor-icon-theme
+              useradd -m builder
+              cp -a /work /home/builder/src
+              chown -R builder:builder /home/builder/src
+              su - builder -c "cd /home/builder/src && VITE_GITHUB_REPO=\"$VITE_GITHUB_REPO\" VITE_UPDATE_CHANNEL=\"$VITE_UPDATE_CHANNEL\" bash packaging/arch/install-arch.sh --build-only --no-deps --out /home/builder/arch-out"
+              cp -v /home/builder/arch-out/*.pkg.tar.zst /work/arch-dist/
+            '
+
+      - name: Stage Arch files
+        run: cp packaging/arch/PKGBUILD arch-dist/
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" arch-dist/* --clobber

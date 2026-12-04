@@ -1,0 +1,199 @@
+package com.eg.audiogram
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.webkit.WebViewCompat
+
+class MainActivity : TauriActivity() {
+  // TauriActivity opts out of WebView-history back handling; opt back in so
+  // the system back button pops webview history (overlay sentinels pushed by
+  // useOverlayBackButton, then router entries) before closing the activity.
+  override val handleBackNavigation: Boolean = true
+
+  private var mediaSessionBridge: MediaSessionBridge? = null
+  private var folderPickerBridge: FolderPickerBridge? = null
+  private var backBridge: BackBridge? = null
+  private var audioPermissionBridge: AudioPermissionBridge? = null
+
+  // Set once the system permission dialog has been answered (either way), so
+  // the web side can tell "denied" from "still waiting for the user".
+  @Volatile
+  private var audioPermissionAnswered = false
+  private val splashBridge = SplashBridge()
+  private lateinit var folderPickerLauncher: ActivityResultLauncher<Uri?>
+
+  companion object {
+    // The splash never outlives this, even if the web app fails to signal.
+    private const val SPLASH_MAX_MS = 4000L
+    private const val PERMISSION_REQUEST_CODE = 1
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    // Must precede super.onCreate(): swaps Theme.audiogram.Starting for the
+    // real theme and keeps the system splash up while the condition holds.
+    val splash = installSplashScreen()
+    val splashDeadline = SystemClock.uptimeMillis() + SPLASH_MAX_MS
+    splash.setKeepOnScreenCondition {
+      !splashBridge.isReady && SystemClock.uptimeMillis() < splashDeadline
+    }
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    // Launchers must be registered before the activity is resumed.
+    folderPickerLauncher = registerForActivityResult(
+      ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> folderPickerBridge?.deliver(uri) }
+    val webView = WebViewCompat.getCurrentWebViewPackage(this)
+    if (webView != null && WebViewGate.isOutdated(webView.versionName)) {
+      showOutdatedWebViewDialog(webView)
+    } else {
+      requestRuntimePermissions()
+    }
+  }
+
+  // The permission request waits behind this dialog so two dialogs never stack.
+  private fun showOutdatedWebViewDialog(webView: PackageInfo) {
+    val label = webView.applicationInfo?.loadLabel(packageManager)?.toString() ?: "WebView"
+    AlertDialog.Builder(this)
+      .setTitle(getString(R.string.webview_outdated_title, label))
+      .setMessage(
+        getString(R.string.webview_outdated_message, label, webView.versionName, WebViewGate.MIN_WEBVIEW_MAJOR),
+      )
+      .setCancelable(false)
+      .setPositiveButton(R.string.webview_outdated_update) { _, _ ->
+        openStorePage(webView.packageName)
+        finish()
+      }
+      .setNegativeButton(R.string.webview_outdated_continue) { _, _ -> requestRuntimePermissions() }
+      .show()
+  }
+
+  private fun openStorePage(packageName: String) {
+    val intents = listOf(
+      "market://details?id=$packageName",
+      "https://play.google.com/store/apps/details?id=$packageName",
+    ).map { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
+    for (intent in intents) {
+      try {
+        startActivity(intent)
+        return
+      } catch (_: ActivityNotFoundException) {
+      }
+    }
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    // Same colour as the splash and the window, so the frame between the
+    // splash dropping and the first web paint is not a white flash.
+    webView.setBackgroundColor(ContextCompat.getColor(this, R.color.window_background))
+    webView.addJavascriptInterface(splashBridge, "AudiogramSplash")
+    val bridge = MediaSessionBridge(this, webView)
+    mediaSessionBridge = bridge
+    webView.addJavascriptInterface(bridge, "AudiogramMediaSession")
+
+    val folderPicker = FolderPickerBridge(this, webView)
+    folderPickerBridge = folderPicker
+    webView.addJavascriptInterface(folderPicker, "AudiogramFolderPicker")
+    webView.addJavascriptInterface(ContentNameBridge(contentResolver), "AudiogramContentName")
+
+    val audioPermission = AudioPermissionBridge(this, webView)
+    audioPermissionBridge = audioPermission
+    webView.addJavascriptInterface(audioPermission, "AudiogramPermissions")
+
+    val back = BackBridge(webView)
+    backBridge = back
+    webView.addJavascriptInterface(back, "AudiogramBack")
+    // Registered after super's canGoBack() callback, and the dispatcher runs
+    // callbacks newest-first, so this one decides before that check is ever
+    // reached — see BackBridge for why the check cannot be trusted.
+    onBackPressedDispatcher.addCallback(
+      this,
+      object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+          if (back.claimsBack()) {
+            back.dispatchBack()
+            return
+          }
+          isEnabled = false
+          onBackPressedDispatcher.onBackPressed()
+          isEnabled = true
+        }
+      },
+    )
+  }
+
+  /** Opens the SAF folder picker; the result lands in [FolderPickerBridge]. */
+  fun launchFolderPicker() {
+    folderPickerLauncher.launch(null)
+  }
+
+  override fun onDestroy() {
+    mediaSessionBridge?.destroy()
+    mediaSessionBridge = null
+    folderPickerBridge = null
+    backBridge = null
+    audioPermissionBridge = null
+    super.onDestroy()
+  }
+
+  private fun audioPermission(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+      Manifest.permission.READ_MEDIA_AUDIO
+    else
+      Manifest.permission.READ_EXTERNAL_STORAGE
+
+  private fun hasAudioPermission(): Boolean =
+    ContextCompat.checkSelfPermission(this, audioPermission()) == PackageManager.PERMISSION_GRANTED
+
+  /** "granted", "denied" or "pending"; read by [AudioPermissionBridge]. */
+  fun audioPermissionStatus(): String = when {
+    hasAudioPermission() -> "granted"
+    audioPermissionAnswered -> "denied"
+    else -> "pending"
+  }
+
+  @Suppress("DEPRECATION")
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode != PERMISSION_REQUEST_CODE) return
+    audioPermissionAnswered = true
+    audioPermissionBridge?.deliver(hasAudioPermission())
+  }
+
+  // Media-audio: watched folders read public storage via direct paths (audio
+  // files under any public folder once granted). Notifications: the playback
+  // media notification on 13+.
+  private fun requestRuntimePermissions() {
+    val wanted = mutableListOf(audioPermission())
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val missing = wanted.filter {
+      ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+    }
+    if (missing.isNotEmpty()) {
+      ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
+    }
+  }
+}
