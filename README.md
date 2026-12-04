@@ -2,7 +2,7 @@
   <img src="./public/icon.svg" alt="Audiogram logo" width="96">
   <h1>Audiogram</h1>
   <p><strong>Free, open-source music player for your own library: local files, Navidrome and YouTube in one app.</strong></p>
-  <p>Windows · Linux · Android · Web (PWA)</p>
+  <p>Windows · Linux · Android</p>
 
   <p>
     <a href="https://github.com/halfche/Audiogram/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/halfche/Audiogram?label=release"></a>
