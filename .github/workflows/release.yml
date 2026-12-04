@@ -78,10 +78,6 @@ jobs:
             args: ''
           - platform: ubuntu-22.04
             args: ''
-          # One universal bundle serves Apple Silicon and Intel; the arm64
-          # runner cross-compiles the x86_64 half, so no Intel runner needed.
-          - platform: macos-latest
-            args: --target universal-apple-darwin
     runs-on: ${{ matrix.platform }}
 
     steps:
@@ -108,8 +104,6 @@ jobs:
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -118,8 +112,8 @@ jobs:
       - name: Install frontend deps
         run: pnpm install
 
-      # No tagName/releaseId: tauri-action only builds. Publishing happens in
-      # the `publish` job once every platform has succeeded.
+      # No tagName/releaseId: tauri-action only builds. The files are attached
+      # to the release by the upload step below.
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
