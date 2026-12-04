@@ -8,7 +8,6 @@
     <a href="https://github.com/halfche/Audiogram/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/halfche/Audiogram?label=release"></a>
     <a href="https://github.com/halfche/Audiogram/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/halfche/Audiogram/total"></a>
     <a href="https://www.gnu.org/licenses/gpl-3.0"><img alt="License: GPLv3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
-    <a href="https://boosty.to/eg0rk"><img alt="Support on Boosty" src="https://img.shields.io/badge/Support-Boosty-orange.svg"></a>
   </p>
 
   <p>
@@ -92,7 +91,7 @@ Get the latest build from the [Releases page](https://github.com/halfche/Audiogr
 ## FAQ
 
 **Is it free?**
-Yes. Audiogram is open source under GPLv3 for personal use. There is no paid tier, no telemetry and no account. If it's useful to you, you can [support development on Boosty](https://boosty.to/eg0rk).
+Yes. Audiogram is open source under GPLv3 for personal use. There is no paid tier, no telemetry and no account.
 
 **Does it replace Spotify or Apple Music?**
 No. It's a player for music you already own or self-host, closer to foobar2000, MusicBee or Strawberry than to a streaming service, except that it also runs on Android and in the browser.
@@ -135,16 +134,6 @@ pnpm tauri android dev  # Android (needs Android SDK + NDK)
 - Code signing for Windows builds
 
 Found a bug or have an idea? [Open an issue](https://github.com/halfche/Audiogram/issues).
-
-## Support the project
-
-Audiogram is built by one person in spare time. This fork is maintained by [@halfche](https://github.com/halfche); the original project is by [Eg0r0k](https://github.com/Eg0r0k/Audiogram). If you like it, you can help keep it going:
-
-<p>
-  <a href="https://boosty.to/eg0rk"><strong>Support Audiogram on Boosty</strong></a>
-</p>
-
-Starring the repo and showing the app to a friend helps too.
 
 ## Contacts
 
