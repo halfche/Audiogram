@@ -12,7 +12,6 @@
 
   <p>
     <a href="#download"><strong>Download</strong></a> ·
-    <a href="https://audiogram-58l.pages.dev"><strong>Try in browser</strong></a> ·
     <a href="#features">Features</a> ·
     <a href="#faq">FAQ</a> ·
     <a href="#build-from-source">Build from source</a>
