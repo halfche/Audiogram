@@ -1,15 +1,27 @@
 <template>
   <div class="flex items-center justify-between px-4 pt-2 h-14 shrink-0">
-    <Button
-      variant="ghost"
-      color="muted"
-      size="icon-lg"
-      :class="[fullPlayerGhostHover, 'text-foreground rounded-full']"
-      :aria-label="$t('common.close')"
-      @click="closePlayer"
-    >
-      <IconChevronDown class="size-6" />
-    </Button>
+    <div class="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        color="muted"
+        size="icon-lg"
+        :class="[fullPlayerGhostHover, 'rounded-full', visualizerStore.isFullscreenOpen && fullPlayerGhostActive]"
+        :aria-label="$t('player.graphicMode')"
+        @click.stop="visualizerStore.toggleFullscreen('graphic')"
+      >
+        <IconSparkles class="size-6" />
+      </Button>
+      <Button
+        variant="ghost"
+        color="muted"
+        size="icon-lg"
+        :class="[fullPlayerGhostHover, 'text-foreground rounded-full']"
+        :aria-label="$t('common.close')"
+        @click="closePlayer"
+      >
+        <IconChevronDown class="size-6" />
+      </Button>
+    </div>
 
     <div class="flex min-w-0 flex-col items-center">
       <Link
@@ -67,11 +79,13 @@ import { useCurrentTrackChapters } from "@/modules/tracks/composables/useCurrent
 import { useCurrentPlayerTrack } from "@/modules/player/composables/useCurrentPlayerTrack";
 import { useCurrentTrackPanels } from "@/modules/right-panel/composables/useCurrentTrackPanels";
 import { useQueueSourceLink } from "@/modules/queue/composables/useQueueSourceLink";
-import { fullPlayerGhostHover } from "./ghost-button";
+import { useVisualizerStore } from "@/modules/player/store/visualizer.store";
+import { fullPlayerGhostActive, fullPlayerGhostHover } from "./ghost-button";
 
 import IconChevronDown from "~icons/tabler/chevron-down";
 import IconBookmarks from "~icons/tabler/bookmarks";
 import IconDots from "~icons/tabler/dots";
+import IconSparkles from "~icons/tabler/sparkles";
 
 const emit = defineEmits<{
   close: [];
@@ -82,6 +96,7 @@ const { currentChapter } = useCurrentTrackChapters();
 const { openChapters } = useCurrentTrackPanels();
 const { link: sourceLink } = useQueueSourceLink();
 const { openDropdown } = useTrackMenu();
+const visualizerStore = useVisualizerStore();
 
 const closePlayer = () => {
   emit("close");
