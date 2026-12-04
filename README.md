@@ -84,7 +84,6 @@ Get the latest build from the [Releases page](https://github.com/halfche/Audiogr
 - Windows: `Audiogram_x.y.z_x64-setup.exe` (installer) or `Audiogram_x.y.z_x64_en-US.msi`
 - Linux: `Audiogram_x.y.z_amd64.AppImage`, `Audiogram_x.y.z_amd64.deb`, `Audiogram-x.y.z-1.x86_64.rpm`, or the Arch package `audiogram-x.y.z-1-x86_64.pkg.tar.zst`
 - Android: `Audiogram_x.y.z_aarch64.apk`
-- Browser: [open the web version](https://audiogram-58l.pages.dev), nothing to install
 
 > **Windows SmartScreen warning.** Audiogram is not code-signed yet, so Windows may show an "unknown publisher" prompt on first launch. Click *More info*, then *Run anyway*. Every release ships with a minisign signature (`.sig`) that the built-in updater checks before installing.
 
@@ -139,8 +138,8 @@ Found a bug or have an idea? [Open an issue](https://github.com/halfche/Audiogra
 
 For questions, paid work, company licensing, support or development requests:
 
-- Telegram: [@EG0RK13](https://t.me/EG0RK13)
-- Email: [lambdawork1n@gmail.com](mailto:lambdawork1n@gmail.com)
+- Telegram: [@nimchesko](https://t.me/nimchesko), [@mamsm_dev](https://t.me/mamsm_dev)
+- Email: [nimchesko@gmail.com](mailto:nimchesko@gmail.com), [mamsmdev@gmail.com](mailto:mamsmdev@gmail.com)
 
 ## License
 
