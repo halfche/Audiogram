@@ -12,9 +12,9 @@
 
   <p>
     <a href="#download"><strong>Download</strong></a> ·
-    <a href="#features">Features</a> ·
-    <a href="#faq">FAQ</a> ·
-    <a href="#build-from-source">Build from source</a>
+    <a href="#features"><b>Features</b></a> ·
+    <a href="#faq"><b>FAQ</b></a> ·
+    <a href="#build-from-source"><b>Build from source</b></a>
   </p>
 
   <img src="./preview.png" alt="Audiogram music player: library view with album grid, queue and synced lyrics" width="900">
